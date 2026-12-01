@@ -6,7 +6,7 @@
 const PKG_FILES = [
   "geometry.py", "curve.py", "balancing.py", "newton.py", "layout.py",
   "subdivision.py", "subdivision_import.py", "operations.py", "workspace.py",
-  "refined.py", "evaluation.py", "moduli.py", "polyhedron.py", "schema.py", "builders.py", "api.py", "__init__.py",
+  "refined.py", "evaluation.py", "moduli.py", "polyhedron.py", "bridges.py", "schema.py", "builders.py", "api.py", "__init__.py",
 ];
 // The moduli page (moduli/) loads this file too, for its drawing, export and
 // help code: there it only defines things and does not start the main app.
@@ -14,9 +14,9 @@ const LIBRARY_MODE = !!window.TROP_LIBRARY_MODE;
 // Bump on each deploy. Shown in the top bar, so the loaded build is verifiable
 // at a glance. (index.html revalidates this file on every load, so no ?v=
 // bump is needed for it -- only styles.css still uses a manual one.)
-const APP_VERSION = "82";
+const APP_VERSION = "83";
 // Must match the styles.css?v= in index.html (a test checks).
-const STYLES_VERSION = "62";
+const STYLES_VERSION = "63";
 
 // index.html can be a stale cached copy -- phones restore old tabs from cache
 // -- naming an old styles.css?v= and predating newer scripts and buttons.
@@ -56,6 +56,16 @@ function ensureFreshPage() {
       b.title = "Open the moduli map explorer in a new tab";
       b.textContent = "Moduli map…";
       mult.after(b);
+    }
+  }
+  if (!document.getElementById("btn-bridges")) {
+    const moduli = document.getElementById("btn-moduli");
+    if (moduli) {
+      const b = document.createElement("button");
+      b.id = "btn-bridges";
+      b.title = "Genus-1 real curves through thin and fat points, in a new tab";
+      b.textContent = "Bridges & broccoli…";
+      moduli.after(b);
     }
   }
   if (!document.getElementById("btn-pdf")) {
@@ -513,6 +523,7 @@ function wireGlobalButtons() {
   bind("btn-settings", "onclick", openSettingsDialog);
   bind("btn-mult", "onclick", openMultiplicityDialog);
   bind("btn-moduli", "onclick", () => window.open("../moduli/", "_blank"));
+  bind("btn-bridges", "onclick", () => window.open("../bridges/", "_blank"));
   bind("paint-curve", "onclick", () => openPaintDialog());
   bind("paint-change", "onclick", () => openPaintDialog());
   bind("paint-cancel", "onclick", stopPainting);

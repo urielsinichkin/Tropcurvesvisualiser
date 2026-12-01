@@ -508,6 +508,64 @@ hover preview (`openPaintDialog(onStart, active)`, `wirePainting(drawn,
 them over every picture it draws, since names survive contraction and
 resolution while each type reached is a separate curve in the library.
 
+### 3.2c The bridges & broccoli page (`bridges/`)
+
+A fourth page (the top bar's **Bridges & broccoli…**) for inspecting the
+correspondence theorem for bridge and broccoli curves: a degree Δ (P² degree
+d, P¹×P¹ bidegree (a, b), or a custom list of ends) and s; |Δ| − 2s − 1 thin
+and s fat points, dragged in the plane (mouse, touch, Pencil: the handles'
+pointer handlers come before `makeZoomable`'s, as on the polyhedron page);
+**Find curves** lists every *rigid* genus-1 curve h : Γ → ℝ² of degree Δ
+with an isometric involution σ, h∘σ = h, thin points fixed by σ, fat points a
+conjugate pair on vertices (two swapped legs at a fixed vertex, or a pair of
+conjugate vertices) or on conjugate edges.
+
+**Model (`bridges.py`).** σ fixes an edge pointwise or swaps it (a flipped
+edge is contracted), so the quotient Γ/σ is a plane tropical curve with real
+and conjugate edges (a conjugate edge has image direction 2v; a conjugate pair
+of ends v is one end 2v), and b₁(Γ) = b₁(Γ/σ) + Σ(|A| − 1) over conjugate
+components (each a tree, A its attachments at fixed nodes, |A| ≥ 1). Genus 1:
+a **bridge** (quotient a tree, one component attached twice -- a broccoli part
+with one floret), a **real cycle** (the quotient's cycle, real, through
+points), or a **flat cycle** (a genus-0 curve with a real bounded edge of
+weight ≥ 2 split into parallel edges w₁ + w₂; thin points on it go on either).
+
+**Search (`bridges/search.js`, in a Web Worker).** Cut the quotient at the
+marked points: for a rigid curve through generic points each piece has one
+end and is a flow of rays merging pairwise ahead of both. Dynamic programming
+over sets of points builds an AND-OR graph rooted at point 0: a piece hangs
+from its parent point by an *open* leaf; its other leaves are *closed* -- a
+child point's ray with a complete sub-curve below (`Q(q, up, mask)`), shared
+by every way of building it. Directions are subset sums of Δ. Pruning: the
+image has V₃ = |Δ| − s + ex + b₁ − 2 trivalent vertices (ex = Σ(rays − 2)
+over the points) dual to disjoint cells, so Σ(|det| − 1) + ex ≤ 2·Area(P) −
+(|Δ| − s − 2) − b₁, and ex ≤ s + b₁. A cycle through the points (b₁ = 1) is
+found by one more run per point c, cut in two: c keeps all but one ray, a copy
+carries that ray as a free leaf, and the two must make a valid point. The
+tree run takes ~0.5 s for cubics, the cycle runs up to ~15 s (s = 0); quartics
+work only with many fat points. Moving this search to JavaScript was forced:
+the same DP in Python took 87 s for cubics' tree run alone (Pyodide is
+slower still), JavaScript 0.4 s. It works in floating point and only
+*proposes* flows (merge trees of point indices and directions, no positions).
+
+**Exactness (`Curves`).** Python rebuilds each flow with Fractions (rays must
+meet strictly ahead of both, directions add up, every point's rays balance,
+ends make up Δ, area bound, pieces and points connected with ≤ 1 cycle) and
+rejects any that fails; then enumerates labellings (even edges real or
+conjugate; an all-conjugate node fixed or a conjugate pair; thin points
+fixed, fat points not on a real edge) and keeps genus 1 (and genus 0, listed
+for comparison). Check: with s = 0 the all-real genus-0 curves through 8
+points have Mikhalkin multiplicities summing to 12; tests build Γ explicitly
+for every listed curve (b₁ = 1, connected, balanced, ends = Δ).
+
+**Page.** Results arrive run by run (each batch through `bridges_curves`,
+merged by curve key), with Stop; filter buttons per kind; cards with
+thumbnails; the chosen curve large (conjugate pairs as two strands offset by a
+screen vector least parallel to the component's edges, the bridge red, cycles
+blue) and faintly behind the points; details (how each point lies, conjugate
+components and attachments, vertices with Γ-valence and image |det|). State
+under `tropcurves.bridges.v1`; Export / Open a JSON session with the curves.
+
 ### PDF export (main app)
 
 PDF… writes the chosen types to a PDF in the browser, with no library: a
@@ -746,11 +804,15 @@ tropcurves/                 # pure-Python core package
   refined.py                # Goettsche-Schroeter refined multiplicity, balanced splits
   evaluation.py             # evaluation matrix: x/y of markings, cross ratios
   moduli.py                 # walking a type across walls: ev x ft to (R^2)^k x M_0,5
+  polyhedron.py             # the curves of one type through constraints
+  bridges.py                # genus-1 real curves through thin/fat points: exact checks, labelling
   workspace.py              # forest of types + propagation engine
   schema.py                 # versioned JSON (de)serialization
 tests/                      # headless unit tests for the core
 web/                        # static site (HTML/CSS/JS/SVG) + Pyodide bootstrap
 moduli/                     # the moduli map page (uses web/app.js in library mode)
+polyhedron/                 # the polyhedron of curves page
+bridges/                    # bridges & broccoli page; search.js is the flow search
 docs/                       # DESIGN.md, POSTPONED.md
 ```
 

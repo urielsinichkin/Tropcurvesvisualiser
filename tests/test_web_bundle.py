@@ -38,7 +38,7 @@ def test_every_dialog_and_panel_has_help():
     panels through add/panelHelp (the moduli and polyhedron pages); each key
     must exist in help-tips.js."""
     app = (ROOT / "web" / "app.js").read_text() + (ROOT / "moduli" / "moduli.js").read_text() \
-        + (ROOT / "polyhedron" / "poly.js").read_text()
+        + (ROOT / "polyhedron" / "poly.js").read_text() + (ROOT / "bridges" / "bridges.js").read_text()
     tips = (ROOT / "web" / "help-tips.js").read_text()
     keys = set(re.findall(r"^  (\w+): \{", tips, re.M))
     used = set(re.findall(r'dialogHead\("(\w+)"', app))
@@ -69,7 +69,7 @@ def test_moduli_page_shares_the_stylesheet_version():
     same version."""
     index = (ROOT / "web" / "index.html").read_text()
     v = re.search(r'styles\.css\?v=(\d+)', index).group(1)
-    for page in ("moduli/index.html", "polyhedron/index.html"):
+    for page in ("moduli/index.html", "polyhedron/index.html", "bridges/index.html"):
         assert f"../web/styles.css?v={v}" in (ROOT / page).read_text(), page
 
 
@@ -82,7 +82,8 @@ def test_scripts_and_package_are_revalidated_not_refetched():
     assert 'cache: "no-cache"' in app and "no-store" not in app
     for page, names in [("web/index.html", ['"help-tips.js"', '"app.js"']),
                         ("moduli/index.html", ['"../web/help-tips.js"', '"../web/app.js"', '"moduli.js"']),
-                        ("polyhedron/index.html", ['"../web/help-tips.js"', '"../web/app.js"', '"poly.js"'])]:
+                        ("polyhedron/index.html", ['"../web/help-tips.js"', '"../web/app.js"', '"poly.js"']),
+                        ("bridges/index.html", ['"../web/help-tips.js"', '"../web/app.js"', '"search.js"', '"bridges.js"'])]:
         html = (ROOT / page).read_text()
         assert html.rstrip().endswith("</script>\n</body>\n</html>"), f"{page}: the loader is not complete"
         loader = html[html.rindex("<script>"):]

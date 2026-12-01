@@ -46,6 +46,9 @@ To publish it, enable GitHub Pages for this repository (served from the repo
 root); the app is then at `…/web/index.html`. A second page, the moduli map
 (`…/moduli/`), walks the curve of one drawn type through its moduli space (the map
 ev × ft to (ℝ²)^k × M₀,₅), across walls; open it from the app's **Moduli map…** button.
+A third, **Bridges & broccoli** (`…/bridges/`, from the **Bridges & broccoli…**
+button), lists the genus-1 real tropical curves (with a conjugation) of a chosen
+degree through thin and fat points you place.
 
 ### Deploying a change to the web app
 

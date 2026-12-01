@@ -367,6 +367,48 @@ const HELP = {
         <li>Click one the curve can enter (<i>back</i>: the type you came from). The others are folded away, each saying why not.</li>
       </ul>`,
   },
+  bridgesTop: {
+    title: "Bridges & broccoli",
+    anchor: "bridges",
+    html: `<p>Every genus-1 plane tropical curve with a conjugation σ (h ∘ σ = h) through thin points (fixed by σ) and fat points (a conjugate pair, on vertices or conjugate edges).</p>
+      <ul>
+        <li>1 — choose the degree and the number of fat points, place the points, <b>Find curves</b>.</li>
+        <li>2 — the curves found, by kind: bridges, real cycles, flat cycles (genus 0 for comparison); click one to see it large, with how each point lies.</li>
+        <li><b>Export…</b> — degree, points and curves as JSON; <b>Open…</b> — such a file back.</li>
+        <li><b>Main app</b> — back to the editor.</li>
+      </ul>
+      <p>The page keeps its degree and points in this browser. Every panel has its own <b>?</b>.</p>`,
+  },
+  bridgesSetup: {
+    title: "Degree and points",
+    anchor: "bridges-setup",
+    html: `<ul>
+        <li><b>Degree</b> — projective plane (degree d), P¹ × P¹ (bidegree a, b), or a custom list of ends like <code>(-1,0)*3, (0,-1)*3, (1,1)*3</code>. The picture is the Newton polygon.</li>
+        <li><b>fat points s</b> — then |Δ| − 2s − 1 thin points are needed (the line under the form counts them).</li>
+        <li>Drag a point to move it (mouse, finger, Pencil); <b>Random points</b>, <b>Fit view</b>; <b>Coordinates</b> to type exact values.</li>
+        <li><b>real cycles through the points</b> — the slow part of the search; clear it to skip.</li>
+        <li><b>search after each move</b> — search again when a point is let go.</li>
+        <li><b>Find curves</b> — search; <b>Stop</b> keeps what was found.</li>
+      </ul>`,
+  },
+  bridgesResults: {
+    title: "The curves found",
+    anchor: "bridges-results",
+    html: `<ul>
+        <li>The buttons choose which kinds are listed: <b>Bridges</b> (the cycle is a conjugate pair of paths), <b>Real cycles</b> (fixed by σ, through points), <b>Flat cycles</b> (two parallel real edges), <b>Genus 0</b> (for comparison).</li>
+        <li>Each card: the curve, its name and the product of its image's vertex multiplicities. Click to show it large.</li>
+        <li>After a point moves, a note says the list is for the old positions.</li>
+      </ul>`,
+  },
+  bridgesCurve: {
+    title: "One curve",
+    anchor: "bridges-curve",
+    html: `<ul>
+        <li>Real edges one line; a conjugate pair of edges two orange strands; the bridge red; a cycle blue. Weights above 1 beside the edge.</li>
+        <li>Under it: the kind of cycle, the conjugate parts and where they attach, how each point lies, and (folded) the vertices with their valence in Γ and |det|.</li>
+        <li><b>‹ ›</b> or the arrow keys step through the list; <b>Copy</b> — a PNG. Wheel or pinch to zoom.</li>
+      </ul>`,
+  },
   polyExport: {
     title: "Export",
     anchor: "poly-export",
