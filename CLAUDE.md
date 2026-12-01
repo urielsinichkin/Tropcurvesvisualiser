@@ -14,6 +14,9 @@ the one piece of mathematics in JavaScript (a fast search whose proposals
 
 ## Conventions
 
+- Always merge finished work into `master` (a `--no-ff` merge commit named
+  "Merge branch '<branch>': <what it brings>") and push `master`, as well as
+  the working branch.
 - Tests: `python3 -m pytest -q`. A new module in `tropcurves/` must also be
   listed in `PKG_FILES` in `web/app.js` (a test checks this).
 - Bump `APP_VERSION` in `web/app.js` on every change to the web app, and
