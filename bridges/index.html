@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Bridges &amp; broccoli — Tropical Curves</title>
+<!-- the main app's stylesheet: keep ?v= equal to web/index.html's -->
+<link rel="stylesheet" href="../web/styles.css?v=63" />
+</head>
+<body class="moduli-page bridges-page">
+<header id="topbar">
+  <h1>Bridges &amp; broccoli</h1>
+  <button id="btn-menu" aria-label="Menu" aria-controls="menu" aria-expanded="false">☰</button>
+  <div class="actions" id="menu">
+    <button id="bb-open" title="Open a session saved from this page">Open…</button>
+    <button id="bb-export" title="Save the degree, the points and the curves found">Export…</button>
+    <input id="bb-open-file" type="file" accept=".json,application/json" hidden />
+    <a class="btn-link" href="../web/index.html" title="The main app">Main app</a>
+    <button id="btn-help" title="What this page does, and the full guide">? Help</button>
+    <span class="status-line">
+      <span id="bb-saved" class="muted" title="Kept in this browser"></span>
+      <span id="app-version" class="muted"></span>
+    </span>
+  </div>
+</header>
+
+<div id="boot" class="boot">
+  <div class="spinner"></div>
+  <div id="boot-msg">Loading Python runtime…</div>
+</div>
+
+<main id="bb" hidden>
+  <!-- step 1: the degree and the points -->
+  <section id="bb-setup">
+    <div class="section-head"><h2>1. Degree and points</h2></div>
+    <div class="bb-form">
+      <label>Degree
+        <select id="bb-kind">
+          <option value="p2">projective plane, degree d</option>
+          <option value="p1p1">P¹ × P¹, bidegree (a, b)</option>
+          <option value="custom">custom (list the ends)</option>
+        </select>
+      </label>
+      <label class="bb-p2">d <input id="bb-d" type="number" min="1" max="6" step="1" value="3" /></label>
+      <label class="bb-p1p1" hidden>a <input id="bb-a" type="number" min="1" max="6" step="1" value="2" /></label>
+      <label class="bb-p1p1" hidden>b <input id="bb-b" type="number" min="1" max="6" step="1" value="2" /></label>
+      <label class="bb-custom" hidden>ends
+        <input id="bb-delta" type="text" size="34" spellcheck="false"
+               placeholder="(-1,0)*3, (0,-1)*3, (1,1)*3" title="Integer vectors summing to 0; v*k repeats v" />
+      </label>
+      <label>fat points s <input id="bb-s" type="number" min="0" step="1" value="1" /></label>
+      <svg id="bb-newton" class="bb-newton" viewBox="0 0 60 60" aria-label="Newton polygon"></svg>
+    </div>
+    <p id="bb-count" class="mw-small"></p>
+    <svg id="bb-plane" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="sub-legend">
+      <span><span class="bb-key bb-key-thin"></span>thin point (fixed by the conjugation)</span>
+      <span><span class="bb-key bb-key-fat"></span>fat point (a conjugate pair)</span>
+      <span class="muted">drag a point to move it</span>
+    </div>
+    <div class="mw-bar">
+      <button id="bb-random" title="New positions, in general position">Random points</button>
+      <button id="bb-fitplane" title="Show all the points">Fit view</button>
+      <label class="bb-check" title="Also look for curves whose quotient has a cycle through the points (slower)">
+        <input id="bb-cycles" type="checkbox" checked /> real cycles through the points</label>
+      <label class="bb-check" title="Search again whenever a point is moved">
+        <input id="bb-auto" type="checkbox" /> search after each move</label>
+    </div>
+    <details id="bb-coords-box" class="bb-coords-box">
+      <summary>Coordinates</summary>
+      <div id="bb-coords" class="bb-coords"></div>
+    </details>
+    <div class="mw-bar">
+      <button id="bb-find" class="primary">Find curves</button>
+      <button id="bb-stop" hidden>Stop</button>
+      <span id="bb-status" class="status"></span>
+    </div>
+  </section>
+
+  <!-- step 2: the curves found -->
+  <section id="bb-results" hidden>
+    <div class="view-head"><h2>2. Curves <span id="bb-total" class="muted"></span></h2></div>
+    <div id="bb-chips" class="bb-chips" role="group" aria-label="Which curves to list"></div>
+    <p id="bb-none" class="muted mw-small" hidden></p>
+    <div id="bb-gallery" class="bb-gallery"></div>
+  </section>
+
+  <section id="bb-view" hidden>
+    <div class="view-head">
+      <h2>Curve <span id="bb-curve-name" class="muted"></span></h2>
+      <span class="row" style="gap:6px">
+        <button id="bb-prev" class="small" title="The previous curve listed" aria-label="Previous curve">‹</button>
+        <button id="bb-next" class="small" title="The next curve listed" aria-label="Next curve">›</button>
+        <button id="bb-copy" class="small" title="Copy as a PNG">Copy</button>
+      </span>
+    </div>
+    <svg id="bb-curve" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="sub-legend" id="bb-legend"></div>
+    <div id="bb-details" class="bb-details"></div>
+  </section>
+</main>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-card">
+    <div id="modal-body"></div>
+    <div class="modal-actions">
+      <button id="modal-cancel" class="ghost">Close</button>
+    </div>
+  </div>
+</div>
+<a id="download-anchor" hidden></a>
+
+<script>
+// app.js defines Python, zoom, export and help, and starts nothing here
+window.TROP_LIBRARY_MODE = true;
+window.TROP_HELP_BASE = "../web/";
+</script>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js"></script>
+<script>
+// As in web/index.html. Load the scripts fresh but cheaply: each is fetched
+// with cache "no-cache", so the browser revalidates it (its ETag) on every
+// load. A changed file arrives at once -- a refresh always shows the latest
+// version, even from a cached copy of this page -- and an unchanged one costs
+// a 304 with no body instead of a download. They run in order (NAMES), the
+// help text first: app.js reads it. Where fetch cannot be used (a file: URL),
+// plain script tags with a per-minute token do the same job less cheaply.
+(function () {
+  var NAMES = ["../web/help-tips.js", "../web/app.js", "search.js", "bridges.js"];
+  var failed = function (name) {
+    var m = document.getElementById("boot-msg");
+    if (m) m.textContent = "Failed to load " + name;
+  };
+  var tags = function () {
+    var t = Math.floor(Date.now() / 60000);
+    NAMES.forEach(function (name) {
+      var s = document.createElement("script");
+      s.src = name + "?t=" + t;
+      s.async = false;
+      s.onerror = function () { failed(name); };
+      document.body.appendChild(s);
+    });
+  };
+  if (!window.fetch || location.protocol === "file:") { tags(); return; }
+  Promise.all(NAMES.map(function (name) {
+    return fetch(name, { cache: "no-cache" }).then(function (r) {
+      if (!r.ok) throw new Error(name + ": " + r.status);
+      return r.text();
+    });
+  })).then(function (texts) {
+    // the search's source, for the worker that runs it off the main thread
+    window.BB_SEARCH_SOURCE = texts[2];
+    texts.forEach(function (text, i) {
+      var s = document.createElement("script");
+      // named, so errors and the debugger point at the file
+      s.textContent = text + "\n//# sourceURL=" + new URL(NAMES[i], location.href).href;
+      document.body.appendChild(s);
+    });
+  }).catch(function () { tags(); });
+})();
+</script>
+</body>
+</html>

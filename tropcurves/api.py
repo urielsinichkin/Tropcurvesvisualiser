@@ -25,7 +25,7 @@ from .refined import (
     maximal_balanced_subsets, MultiplicityError, MAX_SPLIT_ITEMS, MAX_MAXIMAL_ITEMS,
 )
 from .workspace import Workspace
-from . import schema, builders, evaluation, moduli, polyhedron
+from . import schema, builders, evaluation, moduli, polyhedron, bridges
 
 
 class Session:
@@ -736,6 +736,22 @@ class Session:
             "vertices": {v: [str(x), str(y)] for v, (x, y) in pos.items()},
             "markings": {k: [str(a), str(b)] for k, (a, b) in vals["points"].items()},
         }
+
+    # --- bridges and broccoli: genus-1 real curves through thin and fat points -----
+    @staticmethod
+    def bridges_degree(delta: List[Any]) -> Dict[str, Any]:
+        """A degree's ends checked, its Newton polygon and twice its area."""
+        d = bridges.check_degree(delta)
+        return {"delta": [list(v) for v in d], "ends": len(d), "area2": bridges.newton_area2(d),
+                "polygon": [list(p) for p in bridges.newton_polygon_pts(d)]}
+
+    @staticmethod
+    def bridges_curves(delta: List[Any], points: List[Dict[str, Any]], flows: List[Dict[str, Any]],
+                       genus0: bool = True) -> Dict[str, Any]:
+        """The curves from the flows the page's search proposed: rebuilt
+        exactly, labelled by conjugation and sorted into bridges, real cycles,
+        flat cycles (and genus 0, when asked)."""
+        return bridges.Curves(delta, points).curves(flows, genus0=genus0)
 
     def poly_regenerate(self, wall_id: str, vertex: str, index: int, points: Dict[str, Any],
                         lines: Dict[str, Any], z: List[Any], scale: Any = 1) -> Dict[str, Any]:

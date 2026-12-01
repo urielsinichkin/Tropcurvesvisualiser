@@ -517,3 +517,44 @@ body.sort-dragging, body.sort-dragging * { cursor: grabbing !important; user-sel
 /* the slope dialog: what is being changed */
 .slope-what { margin: 8px 0 2px; font-size: 13px; }
 .slope-dep { color: var(--warn); text-decoration: underline dashed; text-underline-offset: 3px; }
+/* the bridges & broccoli page (bridges/) */
+#bb { display: grid; gap: 12px; padding: 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+#bb-setup { grid-column: 1 / -1; max-width: 900px; width: 100%; justify-self: center; }
+@media (max-width: 900px) { #bb { grid-template-columns: minmax(0, 1fr); } }
+.bridges-page #bb-plane { height: clamp(280px, 52vh, 600px); }
+.bridges-page #bb-curve { height: clamp(300px, 62vh, 760px); }
+@media (max-width: 900px) {
+  .bridges-page #bb-plane, .bridges-page #bb-curve { height: auto; aspect-ratio: 3 / 2; }
+}
+.bb-form { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 14px; }
+.bb-form label { display: inline-flex; gap: 6px; align-items: center; }
+.bb-form label[hidden] { display: none; }
+.bb-form input[type=number] { width: 4.2em; }
+.bb-newton { width: 44px; height: 44px; flex: none; }
+.bb-check { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+.bb-handle { cursor: grab; touch-action: none; }
+.bb-key { display: inline-block; width: 18px; height: 0; vertical-align: middle; box-sizing: border-box; flex: none; }
+.bb-key-thin { width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+.bb-key-fat { width: 14px; height: 14px; border-radius: 50%; background: #d9822b; border: 2px solid var(--ink); }
+.bb-key-real { border-top: 2px solid var(--ink); }
+.bb-key-conj, .bb-key-bridge, .bb-key-cycle { height: 6px; border-top: 2px solid; border-bottom: 2px solid; }
+.bb-key-conj { border-color: #d9822b; }
+.bb-key-bridge { border-color: #d62728; }
+.bb-key-cycle { border-color: #1f77b4; }
+.bb-coords-box summary, .bb-vertices summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.bb-coords { display: grid; gap: 4px; margin-top: 6px; }
+.bb-coord-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 13px; }
+.bb-coord-name { min-width: 3.4em; display: inline-flex; align-items: center; gap: 6px; }
+.bb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.bb-chip[aria-pressed="false"] { opacity: .55; text-decoration: line-through; }
+.bb-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px;
+  max-height: 72vh; overflow: auto; padding: 2px; }
+.bb-card { display: grid; gap: 2px; padding: 4px; text-align: left; font-size: 12px; background: var(--panel);
+  color: var(--ink); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.bb-card svg { width: 100%; height: auto; aspect-ratio: 3 / 2; pointer-events: none; }
+.bb-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.bb-kind-bridge { color: #d62728; }
+.bb-kind-real_cycle, .bb-kind-flat_cycle { color: #1f77b4; }
+.bb-details ul { padding-left: 18px; }
+.bb-table { border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+.bb-table th, .bb-table td { border-bottom: 1px solid var(--line); padding: 2px 8px; text-align: left; }

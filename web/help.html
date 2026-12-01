@@ -135,6 +135,13 @@ th { background: var(--bg); font-weight: 600; }
         <li><a href="#poly-regen">Regenerate a vertex</a></li>
         <li><a href="#poly-export">Export and open</a></li>
       </ol></li>
+    <li><a href="#bridges">Bridges &amp; broccoli</a>
+      <ol>
+        <li><a href="#bridges-setup">Degree and points</a></li>
+        <li><a href="#bridges-results">The curves found</a></li>
+        <li><a href="#bridges-curve">One curve</a></li>
+        <li><a href="#bridges-math">What is computed, and how</a></li>
+      </ol></li>
     <li><a href="#faq">Troubleshooting</a></li>
   </ol>
 </nav>
@@ -205,6 +212,7 @@ panel (right). A top bar runs across.</p>
   <tr><td><span class="btn">🎨 Display</span></td><td>Default colors, label visibility and background (<a href="#settings">§14</a>).</td></tr>
   <tr><td><span class="btn">Multiplicity</span></td><td>Refined multiplicities of all types, and a search for balanced splits (<a href="#multiplicity">§11</a>).</td></tr>
   <tr><td><span class="btn">Moduli map…</span></td><td>Opens the moduli map in a new tab: draw a type and walk its curve across walls (<a href="#moduli">§18</a>).</td></tr>
+  <tr><td><span class="btn">Bridges &amp; broccoli…</span></td><td>Opens, in a new tab, the page listing the genus-1 real curves through thin and fat points (<a href="#bridges">§20</a>).</td></tr>
   <tr><td><span class="btn">Export…</span></td><td>Save the whole library, or a chosen part of it, as a JSON file (<a href="#export">§13.2</a>).</td></tr>
   <tr><td><span class="btn">PDF…</span></td><td>Chosen types, drawn, in a PDF (<a href="#pdf">below §13.2</a>).</td></tr>
   <tr><td><span class="btn">Import</span></td><td>Load a JSON file, adding its types to the library or replacing the library (<a href="#import">§13.3</a>).</td></tr>
@@ -982,8 +990,104 @@ the constraints kept).</p>
 </ul>
 </section>
 
+<section class="doc" id="bridges">
+<h2>20. Bridges &amp; broccoli — <span class="btn">Bridges &amp; broccoli…</span></h2>
+<p>A page of its own, <a href="../bridges/">bridges/</a> (opened from the top bar), for inspecting the correspondence
+theorem for <em>bridge</em> and <em>broccoli</em> curves. Choose a degree Δ and a number <i>s</i>, place
+|Δ| − 2<i>s</i> − 1 <strong>thin</strong> points and <i>s</i> <strong>fat</strong> points, and it lists every
+<strong>genus-1</strong> plane tropical curve with a <strong>conjugation</strong> through them:</p>
+<ul>
+  <li>a parametrized curve <i>h</i> : Γ → ℝ² of degree Δ, Γ of first Betti number 1, with an involution σ of Γ
+      (an isometry) such that <i>h</i> ∘ σ = <i>h</i>;</li>
+  <li>every thin point is the image of a marked point <em>fixed</em> by σ;</li>
+  <li>every fat point is the image of a conjugate pair <i>y</i>, σ(<i>y</i>) that lies on vertices (two swapped
+      legs at a vertex fixed by σ, or a pair of conjugate vertices) or on conjugate edges (<i>y</i> inside an edge
+      <i>e</i> with σ(<i>e</i>) ≠ <i>e</i>).</li>
+</ul>
+<p>Only <strong>rigid</strong> curves are listed — those isolated among such curves through the points; for points in
+general position there are finitely many. Everything the page lists is checked exactly.</p>
+
+<h3 id="bridges-setup">20.1 Degree and points</h3>
+<ul>
+  <li><strong>Degree</strong>: the projective plane in degree <i>d</i> (3<i>d</i> ends (−1,0), (0,−1), (1,1)),
+      P¹ × P¹ in bidegree (<i>a</i>, <i>b</i>), or a custom list of ends such as
+      <code>(-1,0)*3, (0,-1)*3, (1,1)*3</code> (integer vectors summing to 0, weight included; <code>*k</code>
+      repeats). The small picture is the Newton polygon; the line under the form says how many thin and fat
+      points the degree and <i>s</i> need.</li>
+  <li><strong>fat points <i>s</i></strong>: at most (|Δ| − 1)/2. Changing the degree or <i>s</i> keeps the points
+      you have and adds or drops some.</li>
+  <li><strong>The plane</strong>: thin points are small black dots (<i>p</i>1, <i>p</i>2, …), fat points large
+      orange discs (<i>q</i>1, …). Drag a point to move it (mouse, finger or Pencil); positions are kept to two
+      decimals, and a point is never put exactly on the vertical or horizontal line of another. Zoom with the wheel
+      or a pinch away from the points; <span class="btn">Fit view</span> shows them all;
+      <span class="btn">Random points</span> places them afresh. <strong>Coordinates</strong> lists them for typing
+      exact values (decimals or fractions such as <code>7/3</code>).</li>
+  <li>Once curves are found, the chosen one is drawn faintly behind the points.</li>
+  <li><strong>real cycles through the points</strong>: also search for curves whose cycle is real and runs through
+      points (§20.4). These take most of the time — for cubics up to a quarter of a minute — so they come after the
+      rest, and the box can be cleared to skip them.</li>
+  <li><strong>search after each move</strong>: run <span class="btn">Find curves</span> whenever a point is let go.</li>
+  <li><span class="btn">Find curves</span> searches; the line beside it counts what is found so far, and
+      <span class="btn">Stop</span> ends the search (what was found stays). Curves whose quotient is a tree (bridges,
+      flat cycles) come first, in about a second for cubics; real cycles follow, point by point.</li>
+</ul>
+
+<h3 id="bridges-results">20.2 The curves found</h3>
+<ul>
+  <li>The buttons above the list choose which kinds are listed, with how many of each:
+    <ul>
+      <li><strong>Bridges</strong> — the cycle of Γ is a conjugate pair of paths between two fixed points;</li>
+      <li><strong>Real cycles</strong> — the cycle is fixed by σ and passes through points;</li>
+      <li><strong>Flat cycles</strong> — two parallel real edges with the same ends (one edge of weight
+          <i>w</i><sub>1</sub> + <i>w</i><sub>2</sub> in the image);</li>
+      <li><strong>Genus 0</strong> — off at first: the curves with a conjugation but no cycle, for comparison.</li>
+    </ul></li>
+  <li>Each card is a small picture of a curve, named by its kind and number, with the product of the image's
+      vertex multiplicities. Click one to show it large.</li>
+  <li>If the points have moved since the search, a note says the curves are for the old positions.</li>
+  <li><span class="btn">Export…</span> in the top bar saves the degree, the points and every curve found (exactly:
+      vertices, edges with their labels, how each point lies) as JSON; <span class="btn">Open…</span> reads such a
+      file back, curves included. The page also keeps its degree and points in this browser.</li>
+</ul>
+
+<h3 id="bridges-curve">20.3 One curve</h3>
+<ul>
+  <li>The picture shows Γ over its image: a <strong>real</strong> edge (fixed by σ) as one line; a
+      <strong>conjugate pair</strong> of edges <i>e</i>, σ(<i>e</i>) — whose images coincide — as two strands a
+      little apart, orange; the <strong>bridge</strong> red; a <strong>cycle</strong> blue. A vertex fixed by σ
+      joins the strands; a pair of conjugate vertices is drawn once on each strand. Edge weights above 1 are written
+      beside the edge (<code>2×1</code>: a conjugate pair of weight-1 edges; <code>1 + 1</code>: a flat cycle).</li>
+  <li>Under it: what kind of cycle it is, the conjugate parts (each a pair K, σK) and the fixed points each is
+      attached at, how many conjugate pairs of ends there are, how each point lies (on a real edge, at a fixed
+      vertex, on a pair of conjugate edges, at a pair of conjugate vertices), and, folded, the vertices with their
+      valence in Γ and the multiplicity |det| of the image's vertex.</li>
+  <li><span class="btn">‹</span> <span class="btn">›</span> (or the arrow keys) step through the list;
+      <span class="btn">Copy</span> copies the picture as a PNG. The picture zooms like every other.</li>
+</ul>
+
+<h3 id="bridges-math">20.4 What is computed, and how</h3>
+<p>σ fixes an edge pointwise or swaps it with another (a flipped edge would be contracted), so Γ is a fixed part
+plus conjugate pairs K, σK, and the <strong>quotient</strong> Γ/σ is a plane tropical curve whose edges are real or
+conjugate — a conjugate edge carries the image direction 2<i>v</i>, a conjugate pair of ends of direction <i>v</i>
+is one end 2<i>v</i>. Lifting the quotient back,</p>
+<p style="text-align:center">b₁(Γ) = b₁(Γ/σ) + Σ over conjugate parts (|A| − 1),</p>
+<p>where A is the set of fixed points a conjugate part is attached at (each part a tree, attached at least once).
+So a genus-1 curve is a <strong>bridge</strong> (Γ/σ a tree, one conjugate part attached twice: a broccoli part
+with a stem and one floret), a <strong>real cycle</strong> (Γ/σ has the cycle) or a <strong>flat cycle</strong>
+(a genus-0 curve with a real edge of weight ≥ 2 split into two parallel real edges; such a cycle does not change
+the curve's moduli).</p>
+<p>Cut the quotient at the marked points. For a rigid curve through points in general position each piece has
+exactly one end and is a tree of rays merging, from the points to that end. The page searches all such
+<em>flows</em> (in the browser, in a background worker), pruned by area: the image's vertices are dual to disjoint
+cells of the Newton polygon. Each flow found is then rebuilt exactly in Python and labelled in every way that
+satisfies the rules (thin points fixed; fat points on vertices or conjugate edges; the ends make up Δ). As a
+check, with no fat points the all-real genus-0 curves through 8 points have multiplicities summing to 12, the
+number of rational cubics. Large degrees with few fat points can be too large to search; the page then says
+so.</p>
+</section>
+
 <section class="doc" id="faq">
-<h2>20. Troubleshooting</h2>
+<h2>21. Troubleshooting</h2>
 <ul>
   <li><strong>"Something went wrong" appears at the bottom of the screen.</strong> Part of the view could not be
       drawn. Your library is saved; reload the page. If it keeps happening, note the message (and, if you can,
