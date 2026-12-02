@@ -581,8 +581,9 @@ everything after depends only on R, the direction and the points used, so those
 groups are shared (`mergeFloat`, kind `fm`, keyed on R), parametrized by
 position along R, each alternative keeping its map s → r; the expansion carries
 the interval through. The root's third ray is looked up by its forced direction.
-Timings (node): conics instant; cubics with s = 4 about 15 s, s = 3 about 100 s,
-fewer fat points longer (the breathing cycles of s = 0 dominate the tree run).
+Timings (node, cubics, all runs): s = 4 15 s, s = 3 88 s, s = 2 290 s, s = 1 450 s,
+s = 0 220 s; conics instant. The tree run and each cut-point run take 10-80 s
+for few fat points (2-6 million groups), so the page shows progress per run.
 
 Python (`Family.add`/`result`) rebuilds each flow with affine positions
 (`_build`: each merge adds t, s > 0, each slide u > 0, each bounded edge its
