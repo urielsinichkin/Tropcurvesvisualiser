@@ -388,7 +388,7 @@ const HELP = {
         <li>Drag a point to move it (mouse, finger, Pencil); <b>Random points</b>, <b>Fit view</b>; <b>Coordinates</b> to type exact values.</li>
         <li><b>cycles through the points</b> — the slow part of the search; without it the family may be incomplete.</li>
         <li><b>search after each move</b> — search again when a point is let go.</li>
-        <li><b>Find the family</b> — search (conics at once, cubics up to a few minutes); <b>Stop</b> keeps what was found.</li>
+        <li><b>Find the family</b> — search (conics at once; cubics from 15 s with four fat points to several minutes with few); <b>Stop</b> keeps what was found.</li>
       </ul>`,
   },
   bridgesResults: {
