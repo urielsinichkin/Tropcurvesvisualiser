@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Bridges &amp; broccoli — Tropical Curves</title>
 <!-- the main app's stylesheet: keep ?v= equal to web/index.html's -->
-<link rel="stylesheet" href="../web/styles.css?v=63" />
+<link rel="stylesheet" href="../web/styles.css?v=65" />
 </head>
 <body class="moduli-page bridges-page">
 <header id="topbar">
@@ -61,8 +61,8 @@
     <div class="mw-bar">
       <button id="bb-random" title="New positions, in general position">Random points</button>
       <button id="bb-fitplane" title="Show all the points">Fit view</button>
-      <label class="bb-check" title="Also look for curves whose quotient has a cycle through the points (slower)">
-        <input id="bb-cycles" type="checkbox" checked /> real cycles through the points</label>
+      <label class="bb-check" title="Also search the curves whose cycle passes through a point -- the slow part; without it the family may be incomplete">
+        <input id="bb-cycles" type="checkbox" checked /> cycles through the points</label>
       <label class="bb-check" title="Search again whenever a point is moved">
         <input id="bb-auto" type="checkbox" /> search after each move</label>
     </div>
@@ -71,28 +71,48 @@
       <div id="bb-coords" class="bb-coords"></div>
     </details>
     <div class="mw-bar">
-      <button id="bb-find" class="primary">Find curves</button>
+      <button id="bb-find" class="primary">Find the family</button>
       <button id="bb-stop" hidden>Stop</button>
       <span id="bb-status" class="status"></span>
     </div>
   </section>
 
-  <!-- step 2: the curves found -->
+  <!-- step 2: the family, as a graph -->
   <section id="bb-results" hidden>
-    <div class="view-head"><h2>2. Curves <span id="bb-total" class="muted"></span></h2></div>
-    <div id="bb-chips" class="bb-chips" role="group" aria-label="Which curves to list"></div>
+    <div class="view-head">
+      <h2>2. The family <span id="bb-total" class="muted"></span></h2>
+      <span class="row" style="gap:6px">
+        <button id="bb-copy-graph" class="small" title="Copy as a PNG">Copy</button>
+      </span>
+    </div>
+    <p id="bb-summary" class="mw-small"></p>
     <p id="bb-none" class="muted mw-small" hidden></p>
-    <div id="bb-gallery" class="bb-gallery"></div>
+    <svg id="bb-graph" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="sub-legend">
+      <span><span class="bb-key bb-key-bridge"></span>bridges</span>
+      <span><span class="bb-key bb-key-cycle"></span>real cycles</span>
+      <span><span class="bb-key bb-key-flatg"></span>flat cycles</span>
+      <span><span class="bb-key bb-key-sq"></span>cycle shrinks to a point</span>
+      <span>∞ — goes off to infinity (dashed)</span>
+    </div>
+    <ul id="bb-comps" class="mw-small bb-comps"></ul>
   </section>
 
   <section id="bb-view" hidden>
     <div class="view-head">
       <h2>Curve <span id="bb-curve-name" class="muted"></span></h2>
       <span class="row" style="gap:6px">
-        <button id="bb-prev" class="small" title="The previous curve listed" aria-label="Previous curve">‹</button>
-        <button id="bb-next" class="small" title="The next curve listed" aria-label="Next curve">›</button>
         <button id="bb-copy" class="small" title="Copy as a PNG">Copy</button>
       </span>
+    </div>
+    <div id="bb-cellbar" class="bb-cellbar" hidden>
+      <button id="bb-end0" class="small" title="The curve at this end of the family"></button>
+      <button id="bb-play" class="small" title="Move along the family" aria-label="Play">▶</button>
+      <div id="bb-lam" class="pc-slider" role="slider" tabindex="0" aria-label="Where on the family"
+           aria-valuemin="0" aria-valuemax="1000" aria-valuenow="500">
+        <span class="pc-slider-track"></span><span class="pc-slider-fill"></span><span class="pc-slider-thumb"></span>
+      </div>
+      <button id="bb-end1" class="small" title="The curve at this end of the family"></button>
     </div>
     <svg id="bb-curve" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid meet"></svg>
     <div class="sub-legend" id="bb-legend"></div>

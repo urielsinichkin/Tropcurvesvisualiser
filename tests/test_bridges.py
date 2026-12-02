@@ -246,3 +246,108 @@ def test_cubics_with_four_fat_points_all_kinds():
 def test_degree_info_for_the_page():
     info = Session.bridges_degree([[-1, 0], [0, -1], [1, 1], [-1, 0], [0, -1], [1, 1]])
     assert info["ends"] == 6 and info["area2"] == 4
+
+
+# --- the one-parameter family ---------------------------------------------------------------
+def family(delta, points, cycles=True):
+    code = (
+        "const {bridgesSearch} = require(process.argv[1]);"
+        "const inp = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+        "process.stdout.write(JSON.stringify(bridgesSearch(inp.delta, inp.points, inp.opts)));"
+    )
+    inp = {"delta": [list(v) for v in delta], "points": points, "opts": {"cycles": cycles, "family": True}}
+    out = subprocess.run([NODE, "-e", code, str(ROOT / "bridges" / "search.js")],
+                         input=json.dumps(inp), capture_output=True, text=True, check=True)
+    S = Session()
+    S.bridges_family_start(delta, points)
+    S.bridges_family_add(json.loads(out.stdout)["flows"])
+    return S.bridges_family()
+
+
+def type_dimension(curve) -> int:
+    """The dimension of the curves of this type through the points, ignoring
+    lengths >= 0: unknowns the free nodes' positions and the bounded edges'
+    lengths, one vector equation per bounded edge (rank by exact elimination)."""
+    free = [n["id"] for n in curve["nodes"] if n["point"] is None]
+    col = {}
+    for v in free:
+        col[(v, 0)] = len(col)
+        col[(v, 1)] = len(col)
+    bounded = [e for e in curve["edges"] if e["b"] is not None]
+    for e in bounded:
+        col[e["id"]] = len(col)
+    rows = []
+    for e in bounded:
+        for k in (0, 1):
+            r = [Fraction(0)] * len(col)
+            if (e["b"], k) in col:
+                r[col[(e["b"], k)]] += 1
+            if (e["a"], k) in col:
+                r[col[(e["a"], k)]] -= 1
+            r[col[e["id"]]] -= e["dir"][k]
+            rows.append(r)
+    rank, m = 0, [r[:] for r in rows]
+    for c in range(len(col)):
+        piv = next((i for i in range(rank, len(m)) if m[i][c] != 0), None)
+        if piv is None:
+            continue
+        m[rank], m[piv] = m[piv], m[rank]
+        for i in range(len(m)):
+            if i != rank and m[i][c] != 0:
+                f = m[i][c] / m[rank][c]
+                m[i] = [a - f * b for a, b in zip(m[i], m[rank])]
+        rank += 1
+    return len(col) - rank
+
+
+def check_family(cx, delta, points):
+    keys = {v["key"] for v in cx["vertices"]}
+    for c in cx["cells"]:
+        assert type_dimension(c) == 1, "a cell is not a one-parameter family"
+        assert c["hi"] is None or c["hi"] > c["lo"]
+        assert all(k is None or k in keys for k in c["ends"])
+        check_curve(c, delta, points)                # genus 1, balanced, the degree, the points
+    for v in cx["vertices"]:
+        if v["kind"] != "collapse":
+            assert type_dimension(v) == 0, "a curve where cells end moves"
+            check_curve(v, delta, points)
+        else:
+            assert sum(n["genus"] for n in v["nodes"]) == 1     # the cycle, shrunk to a vertex
+            b1, connected, _ = gamma_b1(v)
+            assert connected and b1 == 0
+    # every cell is counted where it ends
+    deg = Counter(k for c in cx["cells"] for k in c["ends"] if k is not None)
+    assert all(v["degree"] == deg[v["key"]] for v in cx["vertices"])
+
+
+@needs_node
+def test_the_family_of_conics_through_one_thin_and_two_fat_points():
+    delta = bridges.projective_degree(2)
+    coords = [("-3.1", "0.7"), ("1.3", "2.9"), ("2.2", "-1.6")]
+    cx = family(delta, pts(coords, 2))
+    assert cx["rejected"] == 0
+    assert cx["cells"] and cx["vertices"]
+    check_family(cx, delta, pts(coords, 2))
+    kinds = Counter(c["kind"] for c in cx["cells"])
+    assert kinds["bridge"] >= 1
+
+
+@needs_node
+def test_the_family_of_conics_other_points():
+    delta = bridges.projective_degree(2)
+    coords = CUBIC8[:3]
+    cx = family(delta, pts(coords, 2))
+    check_family(cx, delta, pts(coords, 2))
+    # two components, each with a loop (these points)
+    assert len(cx["components"]) == 2 and all(c["loops"] == 1 for c in cx["components"])
+
+
+@needs_node
+def test_the_family_of_cubics_through_four_fat_points_tree_part():
+    """The cells whose quotient has no cycle through a point (one run), checked."""
+    delta = bridges.projective_degree(3)
+    cx = family(delta, pts(CUBIC8[:4], 4), cycles=False)
+    assert cx["rejected"] == 0
+    check_family(cx, delta, pts(CUBIC8[:4], 4))
+    kinds = Counter(c["kind"] for c in cx["cells"])
+    assert kinds["bridge"] and kinds["real_cycle"] and kinds["flat_cycle"]

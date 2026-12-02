@@ -994,7 +994,7 @@ the constraints kept).</p>
 <h2>20. Bridges &amp; broccoli — <span class="btn">Bridges &amp; broccoli…</span></h2>
 <p>A page of its own, <a href="../bridges/">bridges/</a> (opened from the top bar), for inspecting the correspondence
 theorem for <em>bridge</em> and <em>broccoli</em> curves. Choose a degree Δ and a number <i>s</i>, place
-|Δ| − 2<i>s</i> − 1 <strong>thin</strong> points and <i>s</i> <strong>fat</strong> points, and it lists every
+|Δ| − 2<i>s</i> − 1 <strong>thin</strong> points and <i>s</i> <strong>fat</strong> points. It finds every
 <strong>genus-1</strong> plane tropical curve with a <strong>conjugation</strong> through them:</p>
 <ul>
   <li>a parametrized curve <i>h</i> : Γ → ℝ² of degree Δ, Γ of first Betti number 1, with an involution σ of Γ
@@ -1004,8 +1004,9 @@ theorem for <em>bridge</em> and <em>broccoli</em> curves. Choose a degree Δ and
       legs at a vertex fixed by σ, or a pair of conjugate vertices) or on conjugate edges (<i>y</i> inside an edge
       <i>e</i> with σ(<i>e</i>) ≠ <i>e</i>).</li>
 </ul>
-<p>Only <strong>rigid</strong> curves are listed — those isolated among such curves through the points; for points in
-general position there are finitely many. Everything the page lists is checked exactly.</p>
+<p>The points impose |Δ| − 1 conditions (thin 1, fat 2) on curves of genus 1, so the curves form a
+<strong>one-parameter family</strong> — a 1-dimensional complex — and the page shows it whole: its pieces, where
+they end, and how they meet. Everything shown is computed exactly.</p>
 
 <h3 id="bridges-setup">20.1 Degree and points</h3>
 <ul>
@@ -1021,48 +1022,58 @@ general position there are finitely many. Everything the page lists is checked e
       decimals, and a point is never put exactly on the vertical or horizontal line of another. Zoom with the wheel
       or a pinch away from the points; <span class="btn">Fit view</span> shows them all;
       <span class="btn">Random points</span> places them afresh. <strong>Coordinates</strong> lists them for typing
-      exact values (decimals or fractions such as <code>7/3</code>).</li>
-  <li>Once curves are found, the chosen one is drawn faintly behind the points.</li>
-  <li><strong>real cycles through the points</strong>: also search for curves whose cycle is real and runs through
-      points (§20.4). These take most of the time — for cubics up to a quarter of a minute — so they come after the
-      rest, and the box can be cleared to skip them.</li>
-  <li><strong>search after each move</strong>: run <span class="btn">Find curves</span> whenever a point is let go.</li>
-  <li><span class="btn">Find curves</span> searches; the line beside it counts what is found so far, and
-      <span class="btn">Stop</span> ends the search (what was found stays). Curves whose quotient is a tree (bridges,
-      flat cycles) come first, in about a second for cubics; real cycles follow, point by point.</li>
+      exact values (decimals or fractions such as <code>7/3</code>). Once the family is found, the chosen curve is
+      drawn faintly behind the points.</li>
+  <li><strong>cycles through the points</strong>: also search the curves whose cycle passes through a point. This
+      is the slow part; without it the family is incomplete (the page says so).</li>
+  <li><strong>search after each move</strong>: search again whenever a point is let go.</li>
+  <li><span class="btn">Find the family</span> searches; the line beside it counts what is found and how far the
+      search is, and <span class="btn">Stop</span> ends it (what was found stays, marked incomplete). Times:
+      conics at once; cubics from about a quarter of a minute (four fat points) to a few minutes (few fat
+      points); quartics only with many fat points.</li>
 </ul>
 
-<h3 id="bridges-results">20.2 The curves found</h3>
+<h3 id="bridges-results">20.2 The family</h3>
+<p>The family drawn as a graph:</p>
 <ul>
-  <li>The buttons above the list choose which kinds are listed, with how many of each:
-    <ul>
-      <li><strong>Bridges</strong> — the cycle of Γ is a conjugate pair of paths between two fixed points;</li>
-      <li><strong>Real cycles</strong> — the cycle is fixed by σ and passes through points;</li>
-      <li><strong>Flat cycles</strong> — two parallel real edges with the same ends (one edge of weight
-          <i>w</i><sub>1</sub> + <i>w</i><sub>2</sub> in the image);</li>
-      <li><strong>Genus 0</strong> — off at first: the curves with a conjugation but no cycle, for comparison.</li>
-    </ul></li>
-  <li>Each card is a small picture of a curve, named by its kind and number, with the product of the image's
-      vertex multiplicities. Click one to show it large.</li>
-  <li>If the points have moved since the search, a note says the curves are for the old positions.</li>
-  <li><span class="btn">Export…</span> in the top bar saves the degree, the points and every curve found (exactly:
-      vertices, edges with their labels, how each point lies) as JSON; <span class="btn">Open…</span> reads such a
-      file back, curves included. The page also keeps its degree and points in this browser.</li>
+  <li>an <strong>edge</strong> is a <em>cell</em>: the curves of one combinatorial type, moving with one parameter
+      — red where the cycle is a <strong>bridge</strong> (a conjugate pair of paths between two fixed points: a
+      broccoli part with a stem and one floret), blue where it is <strong>real</strong> (a cycle of the quotient
+      Γ/σ), teal where it is <strong>flat</strong> (two parallel real edges with the same ends);</li>
+  <li>a <strong>dot</strong> is a curve where cells end and meet: an edge has shrunk to length 0 (a vertex of
+      higher valence), a point has reached a vertex, or a real edge turns into a conjugate pair right at a vertex;
+      the dot's colour is the kind of its cycle;</li>
+  <li>a <strong>square</strong> is where the cycle has shrunk to a point: the curve has a vertex of genus 1 and
+      the family ends there;</li>
+  <li>a dashed edge to <strong>∞</strong> goes off to infinity (an edge grows without bound);</li>
+  <li>a dot on a single edge is where the family <strong>turns back</strong> (for instance two identical ends at a
+      vertex: going on is going back).</li>
 </ul>
+<p>The line above the graph counts the cells, the dots, the ends at infinity, the squares, the turning points and
+the independent loops; with several components, each is listed (a click shows its first cell). The graph zooms like
+every picture; <span class="btn">Copy</span> copies it. Click an edge or a dot to see its curve.</p>
+<p><span class="btn">Export…</span> in the top bar saves the degree, the points and the whole family (every cell
+with its curve — node positions as <i>x</i> + <i>u</i>·<i>v</i> on its interval of <i>u</i> — and every dot, with
+where each cell ends) as JSON; <span class="btn">Open…</span> reads such a file back. The page also keeps its degree
+and points in this browser.</p>
 
 <h3 id="bridges-curve">20.3 One curve</h3>
 <ul>
+  <li>For a cell, the bar above the picture moves along it: the <strong>slider</strong> (or <span class="btn">▶</span>)
+      moves the curve from one end of the cell to the other, and the buttons at either side show the curve at that
+      end (a dot), or ∞. For a dot, the list under the picture names the cells that end there; click one to go to
+      it.</li>
   <li>The picture shows Γ over its image: a <strong>real</strong> edge (fixed by σ) as one line; a
       <strong>conjugate pair</strong> of edges <i>e</i>, σ(<i>e</i>) — whose images coincide — as two strands a
-      little apart, orange; the <strong>bridge</strong> red; a <strong>cycle</strong> blue. A vertex fixed by σ
-      joins the strands; a pair of conjugate vertices is drawn once on each strand. Edge weights above 1 are written
-      beside the edge (<code>2×1</code>: a conjugate pair of weight-1 edges; <code>1 + 1</code>: a flat cycle).</li>
+      little apart, orange; the <strong>bridge</strong> red; a <strong>cycle</strong> blue; a cycle shrunk to a
+      point is a dashed ring. A vertex fixed by σ joins the strands; a pair of conjugate vertices is drawn once on
+      each strand. Edge weights above 1 are written beside the edge (<code>2×1</code>: a conjugate pair of weight-1
+      edges; <code>1 + 1</code>: a flat cycle).</li>
   <li>Under it: what kind of cycle it is, the conjugate parts (each a pair K, σK) and the fixed points each is
       attached at, how many conjugate pairs of ends there are, how each point lies (on a real edge, at a fixed
       vertex, on a pair of conjugate edges, at a pair of conjugate vertices), and, folded, the vertices with their
-      valence in Γ and the multiplicity |det| of the image's vertex.</li>
-  <li><span class="btn">‹</span> <span class="btn">›</span> (or the arrow keys) step through the list;
-      <span class="btn">Copy</span> copies the picture as a PNG. The picture zooms like every other.</li>
+      valence in Γ.</li>
+  <li><span class="btn">Copy</span> copies the picture as a PNG. It zooms like every other.</li>
 </ul>
 
 <h3 id="bridges-math">20.4 What is computed, and how</h3>
@@ -1071,19 +1082,19 @@ plus conjugate pairs K, σK, and the <strong>quotient</strong> Γ/σ is a plane 
 conjugate — a conjugate edge carries the image direction 2<i>v</i>, a conjugate pair of ends of direction <i>v</i>
 is one end 2<i>v</i>. Lifting the quotient back,</p>
 <p style="text-align:center">b₁(Γ) = b₁(Γ/σ) + Σ over conjugate parts (|A| − 1),</p>
-<p>where A is the set of fixed points a conjugate part is attached at (each part a tree, attached at least once).
-So a genus-1 curve is a <strong>bridge</strong> (Γ/σ a tree, one conjugate part attached twice: a broccoli part
-with a stem and one floret), a <strong>real cycle</strong> (Γ/σ has the cycle) or a <strong>flat cycle</strong>
-(a genus-0 curve with a real edge of weight ≥ 2 split into two parallel real edges; such a cycle does not change
-the curve's moduli).</p>
-<p>Cut the quotient at the marked points. For a rigid curve through points in general position each piece has
-exactly one end and is a tree of rays merging, from the points to that end. The page searches all such
-<em>flows</em> (in the browser, in a background worker), pruned by area: the image's vertices are dual to disjoint
-cells of the Newton polygon. Each flow found is then rebuilt exactly in Python and labelled in every way that
-satisfies the rules (thin points fixed; fat points on vertices or conjugate edges; the ends make up Δ). As a
-check, with no fat points the all-real genus-0 curves through 8 points have multiplicities summing to 12, the
-number of rational cubics. Large degrees with few fat points can be too large to search; the page then says
-so.</p>
+<p>where A is the set of fixed points a conjugate part is attached at. So the cycle is a bridge (one conjugate part
+attached twice), real (in the quotient), or flat (a real edge of weight ≥ 2 split in two parallel ones).</p>
+<p>Cut the quotient at the marked points: each piece is a tree of rays merging from the points, and contributes
+(its ends − 1 + its genus) to the dimension. So a curve of a cell has one free parameter from exactly one of:
+a piece with <strong>two ends</strong> (an end attached at a point sliding along a ray), a piece with a
+<strong>cycle that breathes</strong> (a ray splitting at a sliding point, the branches meeting again), or a node of
+Γ/σ inside an edge of the image — where a real edge becomes a conjugate pair — <strong>sliding</strong> along it.
+The page searches all of them (in the browser, in a background worker, pruned by the area of the Newton polygon:
+the image's vertices are dual to disjoint cells), and each proposal is rebuilt exactly in Python, its positions
+affine in the parameter, its interval exact; each end of a cell is the curve with the edges of length 0 contracted.
+The solutions of one type are convex, so a type is one cell. The tests check every cell is exactly one-dimensional
+and every dot zero-dimensional (by the rank of the type's equations), and every curve of genus 1 (Γ built
+explicitly); with no fat points the rational cubics through 8 points still count 12.</p>
 </section>
 
 <section class="doc" id="faq">

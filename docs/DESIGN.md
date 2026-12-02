@@ -530,7 +530,7 @@ with one floret), a **real cycle** (the quotient's cycle, real, through
 points), or a **flat cycle** (a genus-0 curve with a real bounded edge of
 weight ≥ 2 split into parallel edges w₁ + w₂; thin points on it go on either).
 
-**Search (`bridges/search.js`, in a Web Worker).** Cut the quotient at the
+**Search for rigid curves (`bridges/search.js`).** Cut the quotient at the
 marked points: for a rigid curve through generic points each piece has one
 end and is a flow of rays merging pairwise ahead of both. Dynamic programming
 over sets of points builds an AND-OR graph rooted at point 0: a piece hangs
@@ -558,13 +558,63 @@ for comparison). Check: with s = 0 the all-real genus-0 curves through 8
 points have Mikhalkin multiplicities summing to 12; tests build Γ explicitly
 for every listed curve (b₁ = 1, connected, balanced, ends = Δ).
 
-**Page.** Results arrive run by run (each batch through `bridges_curves`,
-merged by curve key), with Stop; filter buttons per kind; cards with
-thumbnails; the chosen curve large (conjugate pairs as two strands offset by a
-screen vector least parallel to the component's edges, the bridge red, cycles
-blue) and faintly behind the points; details (how each point lies, conjugate
-components and attachments, vertices with Γ-valence and image |det|). State
-under `tropcurves.bridges.v1`; Export / Open a JSON session with the curves.
+**The one-parameter family (`Family`, `search.js` with `family`).** The
+points impose |Δ| − 1 conditions on genus-1 curves, so the solutions form a
+1-dimensional complex, and the page computes it whole. A 1-cell is the set of
+curves of one type (convex, so one cell per type): node positions affine in a
+parameter u on an interval. Cutting at the points, each piece contributes
+(ends − 1 + genus), so a cell's freedom comes from exactly one of: a piece
+with two ends (`emit`: an end attached at a point sliding along a ray, u > 0);
+a piece whose cycle breathes (`br`/`cyc`: a ray splitting at a sliding point,
+the two branches merging again; the split is canonically on the subtree with
+the lowest point, so each cycle is built once, and never in a run that already
+cuts a point, which would make genus 2); or a 2-valent node of Γ/σ (a real
+edge turning into a conjugate pair, or two pairs pinching) sliding along an
+edge of a rigid flow (`_transitions`, from the rigid flows in Python).
+Counting pieces gives the extra rules: a sliding end needs Σ(ν − 2) = s − k −
+1 + b₁, and the area budget loses 1 for a sliding end, 2 for a breathing cycle.
+
+In the search a floating group's start is P + s W in its own parameter s, with
+an interval; constraints t(s) > 0, r(s) > 0 restrict it (`restrict`, which also
+rejects an empty interval coming in). Once a floating ray meets a rigid ray R,
+everything after depends only on R, the direction and the points used, so those
+groups are shared (`mergeFloat`, kind `fm`, keyed on R), parametrized by
+position along R, each alternative keeping its map s → r; the expansion carries
+the interval through. The root's third ray is looked up by its forced direction.
+Timings (node): conics instant; cubics with s = 4 about 15 s, s = 3 about 100 s,
+fewer fat points longer (the breathing cycles of s = 0 dominate the tree run).
+
+Python (`Family.add`/`result`) rebuilds each flow with affine positions
+(`_build`: each merge adds t, s > 0, each slide u > 0, each bounded edge its
+length > 0; the interval is exact), labels it (a 2-valent unmarked node only as
+a transition or pinch, fixed), and makes a cell of each genus-1 labelling (and
+of each genus-0 labelling with a real chain of weight ≥ 2 doubled). A cell is
+identified by its curve at the midpoint (invariant under affine
+reparametrization; a ray: its start and normalized velocities). Each finite end
+is contracted (`_contract`): zero-length edges merged, a cycle of Γ among them
+becoming genus at the vertex (a *collapse* 0-cell), two parallel real edges
+between the same nodes rewritten as one flat edge (so a cycle that goes flat
+meets the rigid flat-cycle curve). 0-cells are also the rigid genus-1 curves and
+rigid flat cycles. `result` gives degrees and components (vertices, cells, rays,
+independent loops). A 0-cell on a single cell is a *fold* (the family turns
+back), e.g. two identical ends at one vertex.
+
+Checks (tests): every cell's type has a solution space of dimension exactly 1
+and every non-collapse 0-cell dimension 0 (rank of the edge equations, exact);
+every curve listed has Γ of genus 1 (built explicitly), balanced, with the
+degree's ends and the point rules.
+
+**Page.** Find the family runs the search in a Web Worker, a run at a time
+(the tree run, then one per point for cycles through it), each batch added in
+Python (`bridges_family_start/add`, `bridges_family`), with progress and Stop.
+The complex is drawn as a graph (force layout per component; edges coloured by
+the cell's kind, dashed to ∞; dots for 0-cells, squares for collapses); a cell
+shows its curve with a slider along u (and ▶), a ray up to where its motion is
+visible, the picture's frame fixed over the whole cell; the ends jump to their
+0-cells; a 0-cell lists its cells. Determinants are not shown. Curves are drawn
+as before (conjugate pairs as two strands, the bridge red, cycles blue, a
+collapsed cycle a dashed ring), and the chosen one faintly behind the points.
+State under `tropcurves.bridges.v1`; Export / Open a JSON session with the family.
 
 ### PDF export (main app)
 

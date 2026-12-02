@@ -370,12 +370,12 @@ const HELP = {
   bridgesTop: {
     title: "Bridges & broccoli",
     anchor: "bridges",
-    html: `<p>Every genus-1 plane tropical curve with a conjugation σ (h ∘ σ = h) through thin points (fixed by σ) and fat points (a conjugate pair, on vertices or conjugate edges).</p>
+    html: `<p>The genus-1 plane tropical curves with a conjugation σ (h ∘ σ = h) through thin points (fixed by σ) and fat points (a conjugate pair, on vertices or conjugate edges) form a one-parameter family; this page shows it whole.</p>
       <ul>
-        <li>1 — choose the degree and the number of fat points, place the points, <b>Find curves</b>.</li>
-        <li>2 — the curves found, by kind: bridges, real cycles, flat cycles (genus 0 for comparison); click one to see it large, with how each point lies.</li>
-        <li><b>Export…</b> — degree, points and curves as JSON; <b>Open…</b> — such a file back.</li>
-        <li><b>Main app</b> — back to the editor.</li>
+        <li>1 — choose the degree and the number of fat points, place the points, <b>Find the family</b>.</li>
+        <li>2 — the family as a graph: edges are families of one type, dots where they end and meet, squares where the cycle shrinks to a point, ∞ where it goes off to infinity.</li>
+        <li>Click an edge to move along it with a slider, a dot to see that curve.</li>
+        <li><b>Export…</b> — degree, points and the family as JSON; <b>Open…</b> — such a file back.</li>
       </ul>
       <p>The page keeps its degree and points in this browser. Every panel has its own <b>?</b>.</p>`,
   },
@@ -386,27 +386,28 @@ const HELP = {
         <li><b>Degree</b> — projective plane (degree d), P¹ × P¹ (bidegree a, b), or a custom list of ends like <code>(-1,0)*3, (0,-1)*3, (1,1)*3</code>. The picture is the Newton polygon.</li>
         <li><b>fat points s</b> — then |Δ| − 2s − 1 thin points are needed (the line under the form counts them).</li>
         <li>Drag a point to move it (mouse, finger, Pencil); <b>Random points</b>, <b>Fit view</b>; <b>Coordinates</b> to type exact values.</li>
-        <li><b>real cycles through the points</b> — the slow part of the search; clear it to skip.</li>
+        <li><b>cycles through the points</b> — the slow part of the search; without it the family may be incomplete.</li>
         <li><b>search after each move</b> — search again when a point is let go.</li>
-        <li><b>Find curves</b> — search; <b>Stop</b> keeps what was found.</li>
+        <li><b>Find the family</b> — search (conics at once, cubics up to a few minutes); <b>Stop</b> keeps what was found.</li>
       </ul>`,
   },
   bridgesResults: {
-    title: "The curves found",
+    title: "The family",
     anchor: "bridges-results",
     html: `<ul>
-        <li>The buttons choose which kinds are listed: <b>Bridges</b> (the cycle is a conjugate pair of paths), <b>Real cycles</b> (fixed by σ, through points), <b>Flat cycles</b> (two parallel real edges), <b>Genus 0</b> (for comparison).</li>
-        <li>Each card: the curve, its name and the product of its image's vertex multiplicities. Click to show it large.</li>
-        <li>After a point moves, a note says the list is for the old positions.</li>
+        <li>An <b>edge</b>: curves of one type moving with one parameter — red: the cycle is a bridge; blue: real; teal: flat.</li>
+        <li>A <b>dot</b>: a curve where cells end or meet (an edge shrunk to 0, a point on a vertex). A <b>square</b>: the cycle shrunk to a point — the family ends. <b>∞</b> (dashed): it goes off to infinity. A dot on one edge: the family turns back.</li>
+        <li>The line above counts them, and the loops; several components are listed. Click an edge or a dot to see its curve. <b>Copy</b> — a PNG.</li>
       </ul>`,
   },
   bridgesCurve: {
     title: "One curve",
     anchor: "bridges-curve",
     html: `<ul>
-        <li>Real edges one line; a conjugate pair of edges two orange strands; the bridge red; a cycle blue. Weights above 1 beside the edge.</li>
-        <li>Under it: the kind of cycle, the conjugate parts and where they attach, how each point lies, and (folded) the vertices with their valence in Γ and |det|.</li>
-        <li><b>‹ ›</b> or the arrow keys step through the list; <b>Copy</b> — a PNG. Wheel or pinch to zoom.</li>
+        <li>A cell: the <b>slider</b> (or <b>▶</b>) moves along it; the buttons at its ends show the curve there.</li>
+        <li>A dot: the cells ending there are listed under the picture; click one.</li>
+        <li>Real edges one line; a conjugate pair of edges two orange strands; the bridge red; a cycle blue; a cycle shrunk to a point a dashed ring.</li>
+        <li>Under it: the kind of cycle, the conjugate parts and where they attach, how each point lies, and (folded) the vertices' valence in Γ. <b>Copy</b> — a PNG.</li>
       </ul>`,
   },
   polyExport: {
