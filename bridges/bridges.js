@@ -1,31 +1,31 @@
 "use strict";
 // ---------------------------------------------------------------------------
-// Bridges & broccoli: genus-1 real tropical curves through thin and fat points.
+// Bridges & broccoli: the family of genus-1 real tropical curves through thin
+// and fat points.
 //
 // Choose a degree Delta and s; place |Delta| - 2s - 1 thin points and s fat
-// points; Find curves lists every rigid plane tropical curve of genus 1 with a
-// conjugation (an involution of the abstract curve compatible with the map)
-// through them -- thin points fixed by it, fat points on vertices or on
-// conjugate edges -- sorted into bridges, real cycles and flat cycles (and,
-// for comparison, the genus-0 ones).
+// points. The plane tropical curves of genus 1 with a conjugation (an
+// involution of the abstract curve compatible with the map) through them --
+// thin points fixed by it, fat points on vertices or on conjugate edges --
+// form a one-parameter family: a 1-dimensional complex. Its 1-cells are the
+// curves of one combinatorial type, moving with one parameter (bridges, real
+// cycles, flat cycles); its 0-cells the curves where cells end and meet (an
+// edge contracted, a point reaching a vertex, a cycle collapsing). The page
+// draws the complex as a graph, and a cell's curve with a slider along it.
 //
-// The search (search.js) runs in a Web Worker, in floating point, one run at
-// a time: the tree run first (the curves whose quotient is a tree: bridges,
-// flat cycles, genus 0), then one run per point for real cycles through the
-// points. Each batch of flows goes to Python (tropcurves/bridges.py), which
-// rebuilds it exactly, labels it and classifies the curves.
+// The search (search.js, family mode) runs in a Web Worker, in floating
+// point, a run at a time: the tree run first, then one run per point for
+// cycles through the points. Each batch of flows goes to Python
+// (tropcurves/bridges.py, Family), which rebuilds it exactly, labels it, and
+// builds the cells and where they end.
 //
 // web/app.js is loaded first, in library mode, for Python, zoom, export and help.
 // ---------------------------------------------------------------------------
 const BB_KEY = "tropcurves.bridges.v1";
-const BB_COL = { conj: "#d9822b", bridge: "#d62728", cycle: "#1f77b4", fat: "#d9822b" };
-const BB_KINDS = [
-  ["bridge", "Bridges", "the cycle is a conjugate pair of paths between two fixed points"],
-  ["real_cycle", "Real cycles", "the quotient has a cycle through the points, all of it real"],
-  ["flat_cycle", "Flat cycles", "two parallel real edges with the same ends"],
-  ["genus0", "Genus 0", "for comparison: no cycle (not part of the answer)"],
-];
-const BB_KIND_NAME = { bridge: "bridge", real_cycle: "real cycle", flat_cycle: "flat cycle", genus0: "genus 0" };
+const BB_COL = { conj: "#d9822b", bridge: "#d62728", cycle: "#1f77b4", fat: "#d9822b",
+                 flat_cycle: "#17a398", real_cycle: "#1f77b4", collapse: "#8a8a8f" };
+const BB_KIND_NAME = { bridge: "bridge", real_cycle: "real cycle", flat_cycle: "flat cycle",
+                       collapse: "collapsed cycle", genus0: "genus 0" };
 
 const BB = {
   kind: "p2", d: 3, a: 2, b: 2, custom: "(-1,0)*3, (0,-1)*3, (1,1)*3",
@@ -33,9 +33,9 @@ const BB = {
   points: [],          // [{ kind: "thin" | "fat", x: "1.25", y: "-3.5" }] -- thin ones first
   win: { x0: -10, x1: 10, y0: -7, y1: 7 },
   cycles: true, auto: false,
-  show: { bridge: true, real_cycle: true, flat_cycle: true, genus0: false },
-  res: null,           // { delta, points, curves: Map key -> curve, done, error, ms, runs, of }
-  sel: null,           // key of the curve shown
+  res: null,           // the search: { delta, points, done, error, ms, runs, of, cx: the complex }
+  sel: null,           // { kind: "cell" | "vertex", key }
+  lam: 0.5,            // where on the chosen cell (0..1)
 };
 
 // --- boot ----------------------------------------------------------------------------
@@ -211,9 +211,9 @@ function bbDrawPlane(keepT) {
   bbPlaneTNow = T;
   const lo = T.inv([0, VBH]), hi = T.inv([VBW, 0]);
   bbGrid(svg, T, lo[0], hi[0], lo[1], hi[1]);
-  // the shown curve, faintly, when it was found for these very points
+  // the chosen curve, faintly, when it was found for these very points
   const cur = bbCurrent();
-  if (cur && bbResultsFresh()) bbCurveShapes(svg, cur, T, { faint: true });
+  if (cur && bbResultsFresh()) bbCurveShapes(svg, cur, T, { faint: true, u: bbU(cur) });
   BB.points.forEach((p, i) => {
     const q = T([bridgesNum(p.x), bridgesNum(p.y)]);
     const g = svgEl("g", { class: "pc-handle bb-handle", "data-point": i, tabindex: -1 });
@@ -321,6 +321,8 @@ function bbCoords() {
 }
 
 // --- the search ---------------------------------------------------------------------------
+
+// --- the search ---------------------------------------------------------------------------
 let bbWorker = null, bbJob = 0, bbWorkerFailed = false;
 function bbMakeWorker() {
   if (bbWorker || bbWorkerFailed) return bbWorker;
@@ -330,10 +332,10 @@ function bbMakeWorker() {
 self.onmessage = e => {
   const m = e.data;
   try {
-    const out = bridgesSearch(m.delta, m.points, { runs: m.runs, timeLimit: m.timeLimit });
-    self.postMessage({ id: m.id, run: m.runs[0], ok: true, flows: out.flows, stats: out.stats });
+    const out = bridgesSearch(m.delta, m.points, { runs: m.runs, family: true, timeLimit: m.timeLimit });
+    self.postMessage({ id: m.id, ok: true, flows: out.flows, stats: out.stats });
   } catch (err) {
-    self.postMessage({ id: m.id, run: m.runs[0], ok: false, error: String((err && err.message) || err) });
+    self.postMessage({ id: m.id, ok: false, error: String((err && err.message) || err) });
   }
 };`;
     bbWorker = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
@@ -344,6 +346,8 @@ self.onmessage = e => {
   return bbWorker;
 }
 
+// The tree run, then (if asked) one run per point for cycles through it; each
+// run's flows go to Python, which adds them to the complex.
 function bbFind() {
   bbGuard(() => {
     const info = bbDegreeInfo();
@@ -352,22 +356,26 @@ function bbFind() {
     const job = ++bbJob;
     const delta = info.delta, points = BB.points.map(p => ({ ...p }));
     const runs = [null].concat(BB.cycles ? points.map((_, c) => c) : []);
-    BB.res = { delta, points, curves: new Map(), flowKeys: new Set(), done: false, error: null,
-               t0: performance.now(), ms: 0, runs: 0, of: runs.length, cycles: BB.cycles };
+    api("bridges_family_start", delta, points);
+    BB.res = { delta, points, done: false, error: null, t0: performance.now(), ms: 0, runs: 0, of: runs.length,
+               cycles: BB.cycles, cx: null, summary: null, flowKeys: new Set() };
+    BB.sel = null;
     document.getElementById("bb-stop").hidden = false;
     document.getElementById("bb-find").disabled = true;
     bbStatus();
+    bbShowResults();
     const step = k => {
       if (job !== bbJob) return;
       if (k >= runs.length) { bbFinish(); return; }
-      const msg = { id: job, delta, points, runs: [runs[k]], timeLimit: 180000 };
+      const msg = { id: job, delta, points, runs: [runs[k]], timeLimit: 600000 };
+      const after = data => {
+        if (job !== bbJob) return;
+        bbGuard(() => bbTake(data, k));
+        if (BB.res && !BB.res.error) setTimeout(() => step(k + 1), 0); else bbFinish();
+      };
       const w = bbMakeWorker();
       if (w) {
-        w.onmessage = e => {
-          if (e.data.id !== job) return;
-          bbGuard(() => bbTake(e.data, k));
-          if (BB.res && !BB.res.error) step(k + 1); else bbFinish();
-        };
+        w.onmessage = e => { if (e.data.id === job) after(e.data); };
         w.onerror = e => { e.preventDefault(); bbWorkerFailed = true; bbWorker = null; step(k); };
         w.postMessage(msg);
       } else {
@@ -375,11 +383,10 @@ function bbFind() {
         setTimeout(() => {
           let data;
           try {
-            const out = bridgesSearch(delta, points, { runs: msg.runs, timeLimit: msg.timeLimit });
+            const out = bridgesSearch(delta, points, { runs: msg.runs, family: true, timeLimit: msg.timeLimit });
             data = { id: job, ok: true, flows: out.flows, stats: out.stats };
           } catch (err) { data = { id: job, ok: false, error: String(err.message || err) }; }
-          bbGuard(() => bbTake(data, k));
-          if (BB.res && !BB.res.error) step(k + 1); else bbFinish();
+          after(data);
         }, 30);
       }
     };
@@ -387,7 +394,6 @@ function bbFind() {
   });
 }
 
-// a run's flows: the new ones to Python, its curves merged in
 function bbTake(data, k) {
   const R = BB.res;
   if (!R) return;
@@ -395,20 +401,19 @@ function bbTake(data, k) {
   if (!data.ok) { R.error = data.error; bbStatus(); return; }
   const fresh = data.flows.filter(f => !R.flowKeys.has(f.key));
   fresh.forEach(f => R.flowKeys.add(f.key));
-  if (fresh.length) {
-    const out = api("bridges_curves", R.delta, R.points, fresh.map(f => ({ pieces: f.pieces, rays: f.rays })), true);
-    for (const c of out.curves) if (!R.curves.has(c.key)) R.curves.set(c.key, c);
-    if (out.rejected) R.rejected = (R.rejected || 0) + out.rejected;
-  }
+  if (fresh.length) R.summary = api("bridges_family_add", fresh);
   R.ms = performance.now() - R.t0;
+  // the picture after the tree run and at the end; a count in between
+  if (k === 0) { R.cx = api("bridges_family"); bbShowResults(); }
   bbStatus();
-  bbShowResults();
 }
 
 function bbFinish() {
-  if (BB.res) {
-    BB.res.done = true;
-    BB.res.ms = performance.now() - BB.res.t0;
+  const R = BB.res;
+  if (R) {
+    R.done = true;
+    R.ms = performance.now() - R.t0;
+    try { R.cx = api("bridges_family"); } catch (e) { reportError(e); }
   }
   document.getElementById("bb-stop").hidden = true;
   document.getElementById("bb-find").disabled = false;
@@ -435,35 +440,28 @@ function bbClearResults() {
   bbShowResults();
 }
 
-function bbCounts() {
-  const n = { bridge: 0, real_cycle: 0, flat_cycle: 0, genus0: 0 };
-  if (BB.res) for (const c of BB.res.curves.values()) n[c.kind]++;
-  return n;
-}
-
 function bbStatus() {
   const el = document.getElementById("bb-status");
   const R = BB.res;
   if (!R) { el.textContent = ""; return; }
-  const n = bbCounts();
   const sec = (R.ms / 1000).toFixed(R.ms < 10000 ? 1 : 0) + " s";
-  const found = `${n.bridge} bridge${n.bridge === 1 ? "" : "s"}, ${n.real_cycle} real cycle${n.real_cycle === 1 ? "" : "s"}, ` +
-    `${n.flat_cycle} flat cycle${n.flat_cycle === 1 ? "" : "s"}`;
+  const S = R.summary || { cells: 0, vertices: 0 };
+  const found = `${S.cells} famil${S.cells === 1 ? "y" : "ies"} (1-cells), ${S.vertices} special curve${S.vertices === 1 ? "" : "s"} (0-cells)`;
   let text;
   if (!R.done) {
     text = R.runs === 0 ? "Searching…" :
-      `Searching… ${found} so far (${sec}; ` + (R.runs < R.of ? `real cycles: ${R.runs - 1} of ${R.of - 1} points done)` : "finishing)");
+      `Searching… ${found} so far (${sec}; cycles through the points: ${R.runs - 1} of ${R.of - 1} points done)`;
   } else if (R.error) {
-    text = (R.error === "stopped" ? "Stopped" : "Not finished: " + R.error) + ` — ${found} found so far (${sec}).`;
+    text = (R.error === "stopped" ? "Stopped" : "Not finished: " + R.error) + ` — ${found} found (${sec}). The picture may be incomplete.`;
   } else {
-    text = `Done in ${sec}: ${found}` + (R.cycles ? "." : " (real cycles not searched).");
+    text = `Done in ${sec}: ${found}` + (R.cycles ? "." : " — cycles through the points not searched, so the picture may be incomplete.");
   }
-  if (R.rejected) text += ` ${R.rejected} proposal${R.rejected === 1 ? "" : "s"} failed the exact check.`;
+  if (S.rejected) text += ` ${S.rejected} proposal${S.rejected === 1 ? "" : "s"} failed the exact check.`;
   el.textContent = text;
   el.classList.toggle("err", !!(R.done && R.error && R.error !== "stopped"));
 }
 
-// the points moved since the curves were found
+// the points moved since the family was computed
 function bbResultsFresh() {
   const R = BB.res;
   return !!R && R.points.length === BB.points.length &&
@@ -473,90 +471,255 @@ function bbStaleNote() {
   const none = document.getElementById("bb-none");
   if (BB.res && !bbResultsFresh()) {
     none.hidden = false;
-    none.textContent = "The points have moved: these curves are for the old positions. Find curves again.";
-  } else bbShowNone();
+    none.textContent = "The points have moved: this family is for the old positions. Find the family again.";
+  } else none.hidden = true;
 }
 
-// --- results ---------------------------------------------------------------------------------
-const BB_ORDER = { bridge: 0, real_cycle: 1, flat_cycle: 2, genus0: 3 };
-function bbSorted() {
-  if (!BB.res) return [];
-  return [...BB.res.curves.values()].sort((a, b) =>
-    BB_ORDER[a.kind] - BB_ORDER[b.kind] || a.image_mult - b.image_mult || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+// --- the complex ------------------------------------------------------------------------------
+const bbCells = () => (BB.res && BB.res.cx ? BB.res.cx.cells : []);
+const bbVerts = () => (BB.res && BB.res.cx ? BB.res.cx.vertices : []);
+function bbCurrent() {
+  if (!BB.sel || !BB.res || !BB.res.cx) return null;
+  const list = BB.sel.kind === "cell" ? bbCells() : bbVerts();
+  return list.find(x => x.key === BB.sel.key) || null;
 }
-function bbListed() { return bbSorted().filter(c => BB.show[c.kind]); }
-function bbCurrent() { return BB.res && BB.sel ? BB.res.curves.get(BB.sel) || null : null; }
-// "bridge 3": the number within its kind
-function bbLabel(c) {
-  const same = bbSorted().filter(d => d.kind === c.kind);
-  return `${BB_KIND_NAME[c.kind]} ${same.indexOf(c) + 1}`;
+const bbIsCell = c => c && c.lo !== undefined;
+// the parameter u for the slider's place on a cell (a ray: far enough to see it move)
+function bbRange(c) {
+  if (c.hi !== null) return [c.lo, c.hi];
+  const xs = c.nodes.map(n => n.x + c.lo * n.vx), ys = c.nodes.map(n => n.y + c.lo * n.vy);
+  const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1);
+  const v = Math.max(...c.nodes.map(n => Math.hypot(n.vx, n.vy)), 1e-9);
+  return [c.lo, c.lo + 1.2 * size / v];
 }
-
-function bbShowNone() {
-  const none = document.getElementById("bb-none");
-  const listed = bbListed();
-  if (!BB.res || listed.length) { none.hidden = true; return; }
-  none.hidden = false;
-  none.textContent = BB.res.curves.size ? "None of the kinds ticked above." :
-    BB.res.done ? "No curves of these kinds through these points." : "Nothing yet…";
+function bbU(c) {
+  if (!bbIsCell(c)) return 0;
+  const [a, b] = bbRange(c);
+  return a + (b - a) * BB.lam;
 }
+function bbVertexName(v) {
+  const i = bbVerts().indexOf(v);
+  return `${BB_KIND_NAME[v.kind]} curve ${i + 1}`;
+}
+function bbCellName(c) {
+  const i = bbCells().indexOf(c);
+  return `${BB_KIND_NAME[c.kind]} family ${i + 1}`;
+}
+const bbCompOf = key => {
+  const cx = BB.res.cx;
+  return cx.components.findIndex(cm => cm.cells.includes(key) || cm.vertices.includes(key));
+};
 
 function bbShowResults() {
   const sec = document.getElementById("bb-results"), view = document.getElementById("bb-view");
+  const cx = BB.res && BB.res.cx;
   sec.hidden = !BB.res;
-  if (!BB.res) { view.hidden = true; bbDrawPlane(); return; }
-  const n = bbCounts();
-  document.getElementById("bb-total").textContent =
-    `(${n.bridge + n.real_cycle + n.flat_cycle} of genus 1)`;
-  const chips = document.getElementById("bb-chips");
-  chips.innerHTML = "";
-  for (const [k, label, title] of BB_KINDS) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "small bb-chip bb-chip-" + k;
-    b.setAttribute("aria-pressed", BB.show[k] ? "true" : "false");
-    b.title = title;
-    b.textContent = `${label} ${n[k]}`;
-    b.onclick = () => { BB.show[k] = !BB.show[k]; bbSave(); bbShowResults(); };
-    chips.appendChild(b);
+  if (!cx) { view.hidden = true; document.getElementById("bb-graph").innerHTML = ""; bbDrawPlane(); return; }
+  const comps = cx.components.filter(c => c.cells.length || c.vertices.length);
+  const rays = cx.cells.reduce((s, c) => s + c.ends.filter(e => e === null).length, 0);
+  const loops = comps.reduce((s, c) => s + c.loops, 0);
+  const collapses = cx.vertices.filter(v => v.kind === "collapse").length;
+  const folds = cx.vertices.filter(v => v.degree === 1 && v.kind !== "collapse").length;
+  document.getElementById("bb-total").textContent = comps.length ?
+    `(${comps.length} component${comps.length === 1 ? "" : "s"})` : "";
+  const sum = document.getElementById("bb-summary");
+  sum.innerHTML = cx.cells.length || cx.vertices.length ?
+    `<b>${cx.cells.length}</b> families of one type (edges), <b>${cx.vertices.length}</b> curves where they end or meet (dots);
+     <b>${rays}</b> going off to infinity (∞), <b>${collapses}</b> where the cycle shrinks to a point (squares),
+     <b>${folds}</b> where the family turns back (a dot on one edge); <b>${loops}</b> independent loop${loops === 1 ? "" : "s"}.` :
+    (BB.res.done ? "No genus-1 curves with a conjugation through these points." : "");
+  const list = document.getElementById("bb-comps");
+  list.innerHTML = comps.length > 1 ? comps.map((c, i) =>
+    `<li><button type="button" class="linklike" data-comp="${i}">Component ${i + 1}</button>: ${c.cells.length} edge${c.cells.length === 1 ? "" : "s"},
+      ${c.vertices.length} dot${c.vertices.length === 1 ? "" : "s"}, ${c.rays} to ∞, ${c.loops} loop${c.loops === 1 ? "" : "s"}</li>`).join("") : "";
+  list.querySelectorAll("[data-comp]").forEach(b => {
+    b.onclick = () => bbZoomComponent(+b.dataset.comp);
+  });
+  if (!bbCurrent()) {
+    const first = cx.cells[0];
+    BB.sel = first ? { kind: "cell", key: first.key } : cx.vertices[0] ? { kind: "vertex", key: cx.vertices[0].key } : null;
+    BB.lam = 0.5;
   }
-  const listed = bbListed();
-  if (!listed.some(c => c.key === BB.sel)) BB.sel = listed.length ? listed[0].key : null;
-  const gal = document.getElementById("bb-gallery");
-  // redraw only what changed: cards are keyed by curve
-  const have = new Map([...gal.children].map(el => [el.dataset.key, el]));
-  gal.innerHTML = "";
-  for (const c of listed) {
-    let card = have.get(c.key);
-    if (!card) {
-      card = document.createElement("button");
-      card.type = "button";
-      card.className = "bb-card";
-      card.dataset.key = c.key;
-      const svg = svgEl("svg", { viewBox: `0 0 ${VBW} ${VBH}`, "aria-hidden": "true" });
-      card.appendChild(svg);
-      const cap = document.createElement("span");
-      cap.className = "bb-cap";
-      card.appendChild(cap);
-      bbCurveShapes(svg, c, null, { thumb: true });
-      card.onclick = () => {
-        BB.sel = c.key;
-        const big = document.getElementById("bb-curve");
-        if (big._zoom) big._zoom.reset();
-        bbShowResults();
-      };
-    }
-    card.querySelector(".bb-cap").innerHTML =
-      `<b class="bb-kind-${c.kind}">${escapeHtml(bbLabel(c))}</b> <span class="muted">· ∏|det| ${c.image_mult}</span>`;
-    card.classList.toggle("selected", c.key === BB.sel);
-    card.setAttribute("aria-pressed", c.key === BB.sel ? "true" : "false");
-    gal.appendChild(card);
-  }
-  bbShowNone();
-  if (BB.res && !bbResultsFresh()) bbStaleNote();
+  bbDrawGraph();
+  bbStaleNote();
   view.hidden = !bbCurrent();
   if (bbCurrent()) bbShowCurve();
   bbDrawPlane();
+}
+
+// --- the graph of the complex: a force layout, per component -------------------------------
+let bbLayout = null;     // { key -> [x, y] } for the complex shown
+function bbLayoutGraph(cx) {
+  const pos = new Map();
+  const comps = cx.components.filter(c => c.cells.length || c.vertices.length);
+  // nodes: the 0-cells, and a stub for each end at infinity
+  const nodesOf = [], edgesOf = [];
+  for (const comp of comps) {
+    const ns = comp.vertices.slice(), es = [];
+    for (const key of comp.cells) {
+      const c = cx.cells.find(x => x.key === key);
+      const ends = c.ends.map((e, i) => e === null ? `∞${key}#${i}` : e);
+      ends.forEach(e => { if (e.startsWith("∞")) ns.push(e); });
+      es.push([ends[0], ends[1] === undefined ? ends[0] : ends[1]]);
+    }
+    nodesOf.push(ns); edgesOf.push(es);
+  }
+  // each component in its own box, side by side in rows
+  const sizes = nodesOf.map(ns => Math.max(1, Math.sqrt(ns.length)));
+  let x0 = 0, y0 = 0, rowH = 0;
+  const W = Math.max(8, Math.sqrt(sizes.reduce((s, z) => s + z * z, 0)) * 1.6);
+  comps.forEach((comp, ci) => {
+    const ns = nodesOf[ci], es = edgesOf[ci], z = sizes[ci];
+    if (x0 + z > W && x0 > 0) { x0 = 0; y0 += rowH + 1; rowH = 0; }
+    const P = new Map(ns.map((k, i) => {
+      const t = 2 * Math.PI * i / ns.length;
+      return [k, [Math.cos(t) * z / 2, Math.sin(t) * z / 2]];
+    }));
+    // Fruchterman-Reingold
+    const k = z / Math.sqrt(ns.length + 1) * 0.9;
+    let temp = z / 4;
+    for (let it = 0; it < 300; it++) {
+      const disp = new Map(ns.map(n => [n, [0, 0]]));
+      for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length; j++) {
+        const a = P.get(ns[i]), b = P.get(ns[j]);
+        let dx = a[0] - b[0], dy = a[1] - b[1];
+        let d = Math.hypot(dx, dy) || 1e-3;
+        const f = k * k / d;
+        dx /= d; dy /= d;
+        disp.get(ns[i])[0] += dx * f; disp.get(ns[i])[1] += dy * f;
+        disp.get(ns[j])[0] -= dx * f; disp.get(ns[j])[1] -= dy * f;
+      }
+      for (const [u, v] of es) {
+        if (u === v) continue;
+        const a = P.get(u), b = P.get(v);
+        let dx = a[0] - b[0], dy = a[1] - b[1];
+        const d = Math.hypot(dx, dy) || 1e-3;
+        const f = d * d / k;
+        dx /= d; dy /= d;
+        disp.get(u)[0] -= dx * f; disp.get(u)[1] -= dy * f;
+        disp.get(v)[0] += dx * f; disp.get(v)[1] += dy * f;
+      }
+      for (const n of ns) {
+        const dd = disp.get(n), L = Math.hypot(dd[0], dd[1]) || 1;
+        const p = P.get(n);
+        p[0] += dd[0] / L * Math.min(L, temp);
+        p[1] += dd[1] / L * Math.min(L, temp);
+      }
+      temp *= 0.985;
+    }
+    const xs = [...P.values()].map(p => p[0]), ys = [...P.values()].map(p => p[1]);
+    const mx = Math.min(...xs), my = Math.min(...ys);
+    const w = Math.max(...xs) - mx || 1, h = Math.max(...ys) - my || 1, sc = z / Math.max(w, h);
+    for (const [n, p] of P) pos.set(n, [x0 + (p[0] - mx) * sc, y0 + (p[1] - my) * sc]);
+    comp.box = [x0, y0, x0 + w * sc, y0 + h * sc];
+    x0 += z + 1;
+    rowH = Math.max(rowH, h * sc);
+  });
+  return { pos, comps, edgesOf };
+}
+
+function bbDrawGraph() {
+  const svg = document.getElementById("bb-graph");
+  svg.innerHTML = "";
+  const cx = BB.res && BB.res.cx;
+  if (!cx) return;
+  if (!bbLayout || bbLayout.cx !== cx) bbLayout = { cx, ...bbLayoutGraph(cx) };
+  const { pos } = bbLayout;
+  if (!pos.size) return;
+  const xs = [...pos.values()].map(p => p[0]), ys = [...pos.values()].map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const pad = 22, s = Math.min((VBW - 2 * pad) / Math.max(x1 - x0, 1e-6), (VBH - 2 * pad) / Math.max(y1 - y0, 1e-6));
+  const ox = (VBW - s * (x1 - x0)) / 2, oy = (VBH - s * (y1 - y0)) / 2;
+  const T = p => [ox + (p[0] - x0) * s, oy + (p[1] - y0) * s];
+  bbLayout.T = T;
+  const sel = BB.sel || {};
+  // edges: the 1-cells (curved apart when several join the same two dots)
+  const pairCount = new Map();
+  const gE = svgEl("g", {}), gN = svgEl("g", {});
+  svg.append(gE, gN);
+  for (const c of cx.cells) {
+    const ends = c.ends.map((e, i) => e === null ? `∞${c.key}#${i}` : e);
+    const a = T(pos.get(ends[0])), b = T(pos.get(ends[1] === undefined ? ends[0] : ends[1]));
+    const pk = [ends[0], ends[1]].sort().join("|");
+    const nth = pairCount.get(pk) || 0;
+    pairCount.set(pk, nth + 1);
+    let d;
+    if (ends[0] === ends[1]) {
+      const r = 14 + 6 * nth;
+      d = `M ${a[0]} ${a[1]} c ${-r} ${-2 * r} ${r} ${-2 * r} 0 0`;
+    } else {
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const off = nth === 0 ? 0 : (nth % 2 ? 1 : -1) * Math.ceil(nth / 2) * 12;
+      const qx = mx - (b[1] - a[1]) / L * off, qy = my + (b[0] - a[0]) / L * off;
+      d = `M ${a[0]} ${a[1]} Q ${qx} ${qy} ${b[0]} ${b[1]}`;
+    }
+    const chosen = sel.kind === "cell" && sel.key === c.key;
+    const col = BB_COL[c.kind] || "var(--ink)";
+    gE.appendChild(keepSize(svgEl("path", { d, fill: "none", stroke: col, "stroke-width": chosen ? 4 : 1.8,
+      "stroke-dasharray": c.ends.includes(null) ? "5 3" : "none", opacity: chosen ? 1 : 0.85 }), { sw: chosen ? 4 : 1.8 }));
+    const hit = keepSize(svgEl("path", { d, fill: "none", stroke: "transparent", "stroke-width": 14,
+      class: "bb-hit", "data-cell": c.key }), { sw: 14 });
+    const title = svgEl("title", {});
+    title.textContent = bbCellName(c);
+    hit.appendChild(title);
+    gE.appendChild(hit);
+  }
+  // dots: the 0-cells; squares where the cycle collapses; ∞ for ends at infinity
+  for (const [k, p] of pos) {
+    const q = T(p);
+    if (k.startsWith("∞")) {
+      const t = keepSize(svgEl("text", { x: q[0], y: q[1] + 4, "text-anchor": "middle", "font-size": 12,
+        fill: "var(--muted)" }), { fs: 12, at: q, d: [0, 4] });
+      t.textContent = "∞";
+      gN.appendChild(t);
+      continue;
+    }
+    const v = cx.vertices.find(x => x.key === k);
+    const chosen = sel.kind === "vertex" && sel.key === k;
+    const col = BB_COL[v.kind] || "var(--ink)";
+    const r = chosen ? 7 : 5;
+    let el;
+    if (v.kind === "collapse") {
+      el = keepSize(svgEl("rect", { x: q[0] - r, y: q[1] - r, width: 2 * r, height: 2 * r, fill: "var(--panel)",
+        stroke: col, "stroke-width": 2 }), { sw: 2 });
+    } else {
+      el = keepSize(svgEl("circle", { cx: q[0], cy: q[1], r, fill: col, stroke: chosen ? "var(--ink)" : "var(--panel)",
+        "stroke-width": chosen ? 2.5 : 1.5 }), { r, sw: chosen ? 2.5 : 1.5 });
+    }
+    gN.appendChild(el);
+    const hit = keepSize(svgEl("circle", { cx: q[0], cy: q[1], r: 12, fill: "transparent", class: "bb-hit",
+      "data-vertex": k }), { r: 12 });
+    const title = svgEl("title", {});
+    title.textContent = bbVertexName(v) + (v.degree ? ` — ${v.degree} famil${v.degree === 1 ? "y" : "ies"} meet here` : " — on no family");
+    hit.appendChild(title);
+    gN.appendChild(hit);
+  }
+  if (svg._zoom) svg._zoom.apply();
+}
+
+function bbZoomComponent(i) {
+  const svg = document.getElementById("bb-graph");
+  const comp = bbLayout && bbLayout.comps[i];
+  if (!comp || !svg._zoom) return;
+  const key = comp.cells[0] ? { kind: "cell", key: comp.cells[0] } : { kind: "vertex", key: comp.vertices[0] };
+  BB.sel = key; BB.lam = 0.5;
+  bbShowResults();
+}
+
+function bbWireGraph(svg) {
+  svg.addEventListener("click", ev => {
+    const t = ev.target.closest && ev.target.closest(".bb-hit");
+    if (!t) return;
+    if (t.dataset.cell) BB.sel = { kind: "cell", key: t.dataset.cell };
+    else if (t.dataset.vertex) BB.sel = { kind: "vertex", key: t.dataset.vertex };
+    BB.lam = 0.5;
+    bbResetCurveZoom();
+    bbGuard(bbShowResults);
+  });
+}
+function bbResetCurveZoom() {
+  const big = document.getElementById("bb-curve");
+  if (big._zoom) big._zoom.reset();
 }
 
 // --- drawing a curve ---------------------------------------------------------------------
@@ -564,9 +727,13 @@ function bbShowResults() {
 // (the two edges e and sigma(e), whose images coincide); the bridge's strands
 // red, a cycle blue; a flat cycle as two parallel real strands. A node fixed
 // by the conjugation joins the strands; a pair of conjugate nodes is drawn
-// twice, once on each strand.
+// twice, once on each strand. Node positions are x + u vx (u: where on the cell).
+const bbAt = (n, u) => [n.x + u * n.vx, n.y + u * n.vy];
 function bbFit(c) {
-  const ps = c.nodes.map(n => [n.x, n.y]);
+  // a cell: fit its whole range, so the picture keeps still while it moves
+  const us = bbIsCell(c) ? bbRange(c) : [0];
+  const ps = [];
+  for (const u of us) for (const n of c.nodes) ps.push(bbAt(n, u));
   const xs = ps.map(p => p[0]), ys = ps.map(p => p[1]);
   let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const span = Math.max(x1 - x0, y1 - y0, 1e-6);
@@ -597,16 +764,14 @@ function bbOffsetDir(dirs) {
 }
 
 function bbCurveShapes(svg, c, T0, opts = {}) {
-  const thumb = !!opts.thumb, faint = !!opts.faint;
+  const faint = !!opts.faint, u = opts.u || 0;
   const T = T0 || bbFit(c);
-  const k = thumb ? 2.6 : 1;                          // thumbnails are shrunk: draw thicker
-  const delta = thumb ? 9 : 4.2;                        // half the gap between two strands
+  const delta = 4.2;                                    // half the gap between two strands
   const nodes = new Map(c.nodes.map(n => [n.id, n]));
-  const P = id => T([nodes.get(id).x, nodes.get(id).y]);
+  const P = id => T(bbAt(nodes.get(id), u));
   const g = svgEl("g", { class: faint ? "bb-faint" : "bb-curve" });
   if (faint) g.setAttribute("opacity", "0.28");
   svg.appendChild(g);
-  // an offset per conjugate component, and for the flat chain
   const offs = new Map();
   for (const comp of c.conjugate_components) {
     const dirs = comp.edges.map(id => c.edges.find(e => e.id === id).dir);
@@ -618,141 +783,221 @@ function bbCurveShapes(svg, c, T0, opts = {}) {
   if (c.flat) flatN = bbOffsetDir(c.flat.edges.map(id => c.edges.find(e => e.id === id).dir));
   const color = e => e.role === "bridge" ? BB_COL.bridge : e.role === "cycle" ? BB_COL.cycle :
     e.label === "C" ? BB_COL.conj : "var(--ink)";
-  const width = w => (1.7 + 0.9 * (w - 1)) * k;
+  const width = w => 1.7 + 0.9 * (w - 1);
   const unit = d => { const L = Math.hypot(d[0], d[1]); return [d[0] / L, -d[1] / L]; };
-  const line = (pts, stroke, sw, extra = {}) => {
+  const line = (pts, stroke, sw) => {
     g.appendChild(svgEl("polyline", { points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke,
-      "stroke-width": sw, "stroke-linejoin": "round", "stroke-linecap": "round", ...extra }));
+      "stroke-width": sw, "stroke-linejoin": "round", "stroke-linecap": "round" }));
   };
   const add = (a, v, t) => [a[0] + v[0] * t, a[1] + v[1] * t];
   const FAR = 4000;
   for (const e of c.edges) {
-    const a = P(e.a), u = unit(e.dir);
-    const b = e.b ? P(e.b) : add(a, u, FAR);
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const kap = Math.min(12 * k, len / 3);
     if (flat.has(e.id)) continue;                     // drawn as a chain below
-    if (e.label === "R") {
-      line([a, b], color(e), width(e.weight));
-      continue;
-    }
+    const a = P(e.a), un = unit(e.dir);
+    const b = e.b ? P(e.b) : add(a, un, FAR);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (e.b && len < 1e-6) continue;                  // contracted here
+    const kap = Math.min(12, len / 3);
+    if (e.label === "R") { line([a, b], color(e), width(e.weight)); continue; }
     const n = offs.get(e.id) || [0, 1];
     const fa = nodes.get(e.a).fixed, fb = e.b ? nodes.get(e.b).fixed : null;
     for (const sg of [1, -1]) {
       const o = [n[0] * delta * sg, n[1] * delta * sg];
       const pts = [];
-      if (fa) { pts.push(a, add(add(a, u, kap), o, 1)); } else pts.push(add(a, o, 1));
+      if (fa) pts.push(a, add(add(a, un, kap), o, 1)); else pts.push(add(a, o, 1));
       if (!e.b) pts.push(add(b, o, 1));
-      else if (fb) { pts.push(add(add(b, u, -kap), o, 1), b); } else pts.push(add(b, o, 1));
+      else if (fb) pts.push(add(add(b, un, -kap), o, 1), b); else pts.push(add(b, o, 1));
       line(pts, color(e), width(e.weight));
     }
   }
-  // a flat cycle: its chain of edges, from one end to the other, twice
   if (c.flat) {
     const chain = c.flat.edges.map(id => c.edges.find(e => e.id === id));
     const ends = new Map();
     for (const e of chain) for (const v of [e.a, e.b]) ends.set(v, (ends.get(v) || 0) + 1);
-    const [u0, v0] = [...ends.entries()].filter(([, m]) => m === 1).map(([v]) => v);
-    const a = P(u0), b = P(v0);
-    const u = [(b[0] - a[0]), (b[1] - a[1])], L = Math.hypot(u[0], u[1]);
-    const uu = [u[0] / L, u[1] / L], kap = Math.min(12 * k, L / 3);
-    c.flat.weights.forEach((wi, idx) => {
-      const sg = idx === 0 ? 1 : -1, o = [flatN[0] * delta * sg, flatN[1] * delta * sg];
-      line([a, add(add(a, uu, kap), o, 1), add(add(b, uu, -kap), o, 1), b], BB_COL.cycle, width(wi));
-    });
+    const tips = [...ends.entries()].filter(([, m]) => m === 1).map(([v]) => v);
+    if (tips.length === 2) {
+      const a = P(tips[0]), b = P(tips[1]);
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L > 1e-6) {
+        const uu = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], kap = Math.min(12, L / 3);
+        c.flat.weights.forEach((wi, idx) => {
+          const sg = idx === 0 ? 1 : -1, o = [flatN[0] * delta * sg, flatN[1] * delta * sg];
+          line([a, add(add(a, uu, kap), o, 1), add(add(b, uu, -kap), o, 1), b], BB_COL.cycle, width(wi));
+        });
+      }
+    }
   }
   if (faint) return T;
   // weights of the edges of Gamma, where more than 1
-  if (!thumb) {
-    for (const e of c.edges) {
-      if (e.weight < 2 && !flat.has(e.id)) continue;
-      if (flat.has(e.id) && e !== c.edges.find(x => x.id === c.flat.edges[0])) continue;
-      const a = P(e.a), u = unit(e.dir);
-      const b = e.b ? P(e.b) : add(a, u, 70);
-      const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const nrm = [-u[1], u[0]];
-      const t = svgEl("text", { x: mid[0] + nrm[0] * 13, y: mid[1] + nrm[1] * 13 + 4, "font-size": 12,
-        "text-anchor": "middle", fill: color(e), class: "bb-weight" });
-      t.textContent = flat.has(e.id) ? `${c.flat.weights[0]} + ${c.flat.weights[1]}` :
-        e.label === "C" ? `2×${e.weight}` : String(e.weight);
-      g.appendChild(t);
-    }
+  for (const e of c.edges) {
+    const isFlat = flat.has(e.id);
+    if (e.weight < 2 && !isFlat) continue;
+    if (isFlat && e.id !== c.flat.edges[0]) continue;
+    const a = P(e.a), un = unit(e.dir);
+    const b = e.b ? P(e.b) : add(a, un, 70);
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-6) continue;
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], nrm = [-un[1], un[0]];
+    const t = svgEl("text", { x: mid[0] + nrm[0] * 13, y: mid[1] + nrm[1] * 13 + 4, "font-size": 12,
+      "text-anchor": "middle", fill: color(e), class: "bb-weight" });
+    t.textContent = isFlat ? `${c.flat.weights[0]} + ${c.flat.weights[1]}` :
+      e.label === "C" ? `2×${e.weight}` : String(e.weight);
+    g.appendChild(t);
+  }
+  // a cycle collapsed to a point: a ring at that vertex
+  for (const n of c.nodes) {
+    if (!n.genus) continue;
+    const q = P(n.id);
+    g.appendChild(keepSize(svgEl("circle", { cx: q[0], cy: q[1], r: 9, fill: "none", stroke: BB_COL.collapse,
+      "stroke-width": 2, "stroke-dasharray": "3 2" }), { r: 9, sw: 2 }));
   }
   // the points
   const strand = c.flat ? c.flat.strand : {};
   for (const p of c.points) {
     const node = c.nodes.find(n => n.point === p.i);
     let q = P(node.id);
-    if (strand[String(p.i)]) {
-      const sg = strand[String(p.i)] === 1 ? 1 : -1;
-      q = add(q, flatN, delta * sg);
-    }
-    bbDrawPoint(g, p.kind, q, thumb);
-    if (!thumb) {
-      const lab = svgEl("text", { x: q[0] + 10, y: q[1] - 9, "font-size": 12, fill: "var(--muted)" });
-      lab.textContent = bbName(p.i);
-      g.appendChild(lab);
-    }
+    if (strand[String(p.i)] && flatN) q = add(q, flatN, delta * (strand[String(p.i)] === 1 ? 1 : -1));
+    bbDrawPoint(g, p.kind, q, false);
+    const lab = svgEl("text", { x: q[0] + 10, y: q[1] - 9, "font-size": 12, fill: "var(--muted)" });
+    lab.textContent = bbName(p.i);
+    g.appendChild(lab);
   }
   return T;
 }
 
-function bbShowCurve() {
+let bbCurveT = null;
+function bbShowCurve(keepT) {
   const c = bbCurrent();
   if (!c) return;
   const svg = document.getElementById("bb-curve");
   svg.innerHTML = "";
-  bbCurveShapes(svg, c, null, {});
+  if (!keepT || !bbCurveT) bbCurveT = bbFit(c);
+  bbCurveShapes(svg, c, bbCurveT, { u: bbU(c) });
   if (svg._zoom) svg._zoom.apply();
-  document.getElementById("bb-curve-name").textContent = bbLabel(c);
+  const cell = bbIsCell(c);
+  document.getElementById("bb-curve-name").textContent = cell ? bbCellName(c) : bbVertexName(c);
+  document.getElementById("bb-cellbar").hidden = !cell;
+  if (cell) {
+    bbPaintSlider();
+    const name = k => {
+      if (k === null) return "∞";
+      const v = bbVerts().find(x => x.key === k);
+      return v ? bbVertexName(v) : "?";
+    };
+    const [e0, e1] = c.ends;
+    const b0 = document.getElementById("bb-end0"), b1 = document.getElementById("bb-end1");
+    b0.textContent = "← " + name(e0); b0.disabled = e0 === null; b0.dataset.key = e0 || "";
+    b1.textContent = name(e1) + " →"; b1.disabled = e1 === null; b1.dataset.key = e1 || "";
+  }
   const leg = document.getElementById("bb-legend");
   const key = (cls, text) => `<span><span class="bb-key ${cls}"></span>${text}</span>`;
   leg.innerHTML = key("bb-key-real", "real edge (fixed)") + key("bb-key-conj", "conjugate pair of edges") +
     (c.kind === "bridge" ? key("bb-key-bridge", "the bridge") : "") +
     (c.kind === "real_cycle" || c.kind === "flat_cycle" ? key("bb-key-cycle", "the cycle") : "") +
+    (c.kind === "collapse" ? key("bb-key-collapse", "the cycle, shrunk to a point") : "") +
     key("bb-key-thin", "thin point") + key("bb-key-fat", "fat point");
   bbDetails(c);
-  const list = bbListed(), i = list.findIndex(d => d.key === c.key);
-  document.getElementById("bb-prev").disabled = i <= 0;
-  document.getElementById("bb-next").disabled = i < 0 || i >= list.length - 1;
 }
 
 function bbDetails(c) {
   const el = document.getElementById("bb-details");
+  const cell = bbIsCell(c);
   const what = {
     bridge: "The cycle of Γ is a <b>bridge</b>: a conjugate pair of paths between two points fixed by the conjugation (in the quotient Γ/σ a tree, one conjugate part attached at two places).",
-    real_cycle: "The cycle of Γ is <b>real</b> (fixed by the conjugation) and passes through points: the quotient Γ/σ has the cycle.",
+    real_cycle: "The cycle of Γ is <b>real</b>: fixed by the conjugation, a cycle of the quotient Γ/σ.",
     flat_cycle: "The cycle of Γ is <b>flat</b>: two parallel real edges with the same ends, of weights " +
-      (c.flat ? c.flat.weights.join(" and ") : "") + " (one edge of weight " +
-      (c.flat ? c.flat.weights[0] + c.flat.weights[1] : "") + " in the image).",
-    genus0: "Genus 0 — listed only for comparison: no cycle.",
-  }[c.kind];
+      (c.flat ? c.flat.weights.join(" and ") : "") + ".",
+    collapse: "The cycle has <b>shrunk to a point</b>: a vertex of genus 1 (ringed). The family ends here.",
+  }[c.kind] || "";
+  let where = "";
+  if (cell) {
+    const name = k => k === null ? "goes off to infinity" : "ends at " + bbVertexName(bbVerts().find(x => x.key === k));
+    where = `<p class="mw-small">A family of curves of one combinatorial type, moving with one parameter: one end ${name(c.ends[0])},
+      the other ${name(c.ends[1])}. Move along it with the slider (or ▶).</p>`;
+  } else {
+    const inc = bbCells().filter(x => x.ends.includes(c.key));
+    where = `<p class="mw-small">${inc.length ? `Where ${inc.length} famil${inc.length === 1 ? "y ends" : "ies meet"}` +
+      (inc.length === 1 && c.kind !== "collapse" ? " (the family turns back here)" : "") + ":" : "A curve on no family."}</p>
+      <ul class="mw-small bb-incident">${inc.map(x => `<li><button type="button" class="linklike" data-cell="${escapeHtml(x.key)}">${escapeHtml(bbCellName(x))}</button></li>`).join("")}</ul>`;
+  }
   const pts = c.points.map(p => {
     let w = p.where;
     if (c.flat && c.flat.strand[String(p.i)]) w += ` (the edge of weight ${c.flat.weights[c.flat.strand[String(p.i)] - 1]})`;
-    return `<li><b>${escapeHtml(bbName(p.i))}</b> (${p.kind}): ${escapeHtml(w)}</li>`;
-  }).join("");
-  const nodes = c.nodes.filter(n => n.det !== null || (n.point === null));
-  const rows = nodes.map(n => {
-    const where = n.point !== null ? escapeHtml(bbName(n.point)) : `(${bbShort(n.xs)}, ${bbShort(n.ys)})`;
-    const kind = n.fixed ? "fixed" : "conjugate pair";
-    return `<tr><td>${where}</td><td>${kind}</td><td>${n.valence}${n.legs ? ` + ${n.legs} leg${n.legs > 1 ? "s" : ""}` : ""}</td>` +
-      `<td>${n.det === null ? "–" : n.det}</td></tr>`;
+    return `<li><b>${escapeHtml(bbName(p.i))}</b> (${p.kind}): ${escapeHtml(w || "at a vertex")}</li>`;
   }).join("");
   const comps = c.conjugate_components.length ?
     c.conjugate_components.map(k => `${k.edges.length} edge${k.edges.length > 1 ? "s" : ""}, attached at ${k.attachments} fixed point${k.attachments > 1 ? "s" : ""}`).join("; ") : "none";
-  el.innerHTML = `<p class="mw-small">${what}</p>
-    <p class="mw-small">Conjugate parts (each a pair K, σK): ${comps}. Conjugate pairs of ends: ${c.conjugate_end_pairs}.
-      Product of the image's vertex multiplicities: <b>${c.image_mult}</b>.</p>
+  const u = bbU(c);
+  const rows = c.nodes.filter(n => n.point === null && n.valence + n.legs >= 3).map(n => {
+    const p = bbAt(n, u);
+    return `<tr><td>(${p[0].toFixed(2)}, ${p[1].toFixed(2)})</td><td>${n.fixed ? "fixed" : "conjugate pair"}</td>` +
+      `<td>${n.valence}${n.genus ? " (genus 1)" : ""}</td></tr>`;
+  }).join("");
+  el.innerHTML = `<p class="mw-small">${what}</p>${where}
+    <p class="mw-small">Conjugate parts (each a pair K, σK): ${comps}. Conjugate pairs of ends: ${c.conjugate_end_pairs}.</p>
     <ul class="mw-small bb-where">${pts}</ul>
     <details class="bb-vertices"><summary>Vertices</summary>
-      <table class="bb-table"><thead><tr><th>at</th><th>under σ</th><th>valence in Γ</th><th>|det| (image)</th></tr></thead>
+      <table class="bb-table"><thead><tr><th>at</th><th>under σ</th><th>valence in Γ</th></tr></thead>
       <tbody>${rows}</tbody></table>
-      <p class="muted mw-small">A conjugate pair of vertices is one row (each of the two has that valence).
-        |det|: the multiplicity of the image's vertex, from two of its three edges (weights in the image).</p>
+      <p class="muted mw-small">A conjugate pair of vertices is one row (each of the two has that valence).</p>
     </details>`;
+  el.querySelectorAll("[data-cell]").forEach(b => {
+    b.onclick = () => { BB.sel = { kind: "cell", key: b.dataset.cell }; BB.lam = 0.5; bbResetCurveZoom(); bbGuard(bbShowResults); };
+  });
 }
-const bbShort = s => { const x = bridgesNum(s); return Number.isInteger(x) ? String(x) : x.toFixed(3).replace(/\.?0+$/, ""); };
+
+// moving along a cell: the slider (pointer events, so a mouse, a finger and the
+// Pencil all drag it; arrow keys when focused), and ▶
+function bbPaintSlider() {
+  const sl = document.getElementById("bb-lam");
+  sl.querySelector(".pc-slider-thumb").style.left = `calc((100% - 20px) * ${BB.lam})`;
+  sl.querySelector(".pc-slider-fill").style.width = `calc((100% - 20px) * ${BB.lam})`;
+  sl.setAttribute("aria-valuenow", String(Math.round(BB.lam * 1000)));
+}
+function bbWireSlider() {
+  const sl = document.getElementById("bb-lam");
+  let active = false;
+  const at = ev => {
+    const r = sl.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (ev.clientX - r.left - 10) / Math.max(1, r.width - 20)));
+  };
+  sl.addEventListener("pointerdown", ev => {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    ev.preventDefault();
+    active = true;
+    try { sl.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic */ }
+    bbGuard(() => bbSetLam(at(ev), true));
+  });
+  sl.addEventListener("pointermove", ev => { if (active) bbGuard(() => bbSetLam(at(ev), true)); });
+  const end = () => { if (active) { active = false; bbGuard(() => bbSetLam(BB.lam)); } };
+  sl.addEventListener("pointerup", end);
+  sl.addEventListener("pointercancel", end);
+  sl.addEventListener("keydown", ev => {
+    const step = { ArrowRight: 0.02, ArrowUp: 0.02, ArrowLeft: -0.02, ArrowDown: -0.02, End: 1, Home: -1 }[ev.key];
+    if (step == null) return;
+    ev.preventDefault();
+    bbGuard(() => bbSetLam(BB.lam + step));
+  });
+}
+let bbPlayTimer = 0;
+function bbSetLam(lam, quick) {
+  BB.lam = Math.min(1, Math.max(0, lam));
+  bbShowCurve(true);
+  if (!quick) bbDrawPlane();
+}
+function bbPlay() {
+  const btn = document.getElementById("bb-play");
+  if (bbPlayTimer) { cancelAnimationFrame(bbPlayTimer); bbPlayTimer = 0; btn.textContent = "▶"; return; }
+  btn.textContent = "❚❚";
+  let t0 = null, from = BB.lam >= 0.999 ? 0 : BB.lam;
+  const tick = t => {
+    if (t0 === null) t0 = t;
+    const lam = from + (t - t0) / 4000;
+    if (lam >= 1 || !bbIsCell(bbCurrent())) { bbSetLam(1); bbPlayTimer = 0; btn.textContent = "▶"; return; }
+    bbSetLam(lam, true);
+    bbPlayTimer = requestAnimationFrame(tick);
+  };
+  bbPlayTimer = requestAnimationFrame(tick);
+}
 
 // --- saving, export, open ---------------------------------------------------------------------
 let bbSaveTimer = null;
@@ -767,16 +1012,15 @@ function bbSave() {
   }, 300);
 }
 function bbState() {
-  return { kind: "tropcurves.bridges.session", version: 1, degree: { kind: BB.kind, d: BB.d, a: BB.a, b: BB.b, custom: BB.custom },
-           s: BB.s, points: BB.points, win: BB.win, cycles: BB.cycles, auto: BB.auto, show: BB.show };
+  return { kind: "tropcurves.bridges.session", version: 2, degree: { kind: BB.kind, d: BB.d, a: BB.a, b: BB.b, custom: BB.custom },
+           s: BB.s, points: BB.points, win: BB.win, cycles: BB.cycles, auto: BB.auto };
 }
 function bbApply(st) {
   if (!st || st.kind !== "tropcurves.bridges.session") return false;
   const d = st.degree || {};
   Object.assign(BB, { kind: d.kind || "p2", d: d.d || 3, a: d.a || 2, b: d.b || 2, custom: d.custom || BB.custom,
                       s: st.s || 0, points: (st.points || []).map(p => ({ kind: p.kind, x: String(p.x), y: String(p.y) })),
-                      win: st.win || BB.win, cycles: st.cycles !== false, auto: !!st.auto,
-                      show: Object.assign({}, BB.show, st.show || {}) });
+                      win: st.win || BB.win, cycles: st.cycles !== false, auto: !!st.auto });
   return true;
 }
 function bbRestore() {
@@ -801,12 +1045,12 @@ function bbKindFields() {
 
 function bbExport() {
   const out = bbState();
-  if (BB.res) {
-    out.found = { points: BB.res.points, delta: BB.res.delta, complete: BB.res.done && !BB.res.error,
-                  real_cycles_searched: BB.res.cycles,
-                  curves: bbSorted().map(c => ({ name: bbLabel(c), ...c })) };
+  const R = BB.res;
+  if (R && R.cx) {
+    out.family = { points: R.points, delta: R.delta, complete: R.done && !R.error,
+                   cycles_through_points_searched: R.cycles, ...R.cx };
   }
-  downloadJSON(JSON.stringify(out, null, 1), "bridges.json");
+  downloadJSON(JSON.stringify(out, null, 1), "bridges-family.json");
 }
 function bbOpen(text) {
   let st;
@@ -814,10 +1058,12 @@ function bbOpen(text) {
   if (!bbApply(st)) { alert("That is not a session saved from this page."); return; }
   bbFormFromState();
   bbDegreeChanged(true);
-  if (st.found && st.found.curves) {
-    BB.res = { delta: st.found.delta, points: st.found.points, curves: new Map(st.found.curves.map(c => [c.key, c])),
-               flowKeys: new Set(), done: true, error: st.found.complete ? null : "the saved search was not finished",
-               t0: 0, ms: 0, runs: 0, of: 0, cycles: st.found.real_cycles_searched };
+  if (st.family && st.family.cells) {
+    const f = st.family;
+    BB.res = { delta: f.delta, points: f.points, done: true, error: f.complete ? null : "the saved search was not finished",
+               t0: 0, ms: 0, runs: 0, of: 0, cycles: f.cycles_through_points_searched, flowKeys: new Set(),
+               cx: { cells: f.cells, vertices: f.vertices, components: f.components },
+               summary: { cells: f.cells.length, vertices: f.vertices.length, rejected: f.rejected || 0 } };
     bbStatus();
     bbShowResults();
   }
@@ -852,9 +1098,17 @@ function bbWire() {
   on("bb-auto", "change", e => { BB.auto = e.target.checked; bbSave(); });
   on("bb-find", "click", bbFind);
   on("bb-stop", "click", () => bbStop(false));
-  on("bb-prev", "click", () => bbStepCurve(-1));
-  on("bb-next", "click", () => bbStepCurve(1));
+  bbWireSlider();
+  on("bb-play", "click", () => bbGuard(bbPlay));
+  ["bb-end0", "bb-end1"].forEach(id => on(id, "click", e => bbGuard(() => {
+    const k = e.currentTarget.dataset.key;
+    if (!k) return;
+    BB.sel = { kind: "vertex", key: k };
+    bbResetCurveZoom();
+    bbShowResults();
+  })));
   on("bb-copy", "click", ev => copyPanelPng("bb-curve", resolvedVar("--panel", "#ffffff"), ev.target, "curve.png"));
+  on("bb-copy-graph", "click", ev => copyPanelPng("bb-graph", resolvedVar("--panel", "#ffffff"), ev.target, "family.png"));
   on("bb-export", "click", () => bbGuard(bbExport));
   on("bb-open", "click", () => document.getElementById("bb-open-file").click());
   on("bb-open-file", "change", ev => {
@@ -862,18 +1116,10 @@ function bbWire() {
     ev.target.value = "";
     if (f) f.text().then(t => bbGuard(() => bbOpen(t)));
   });
-  document.addEventListener("keydown", ev => {
-    if (ev.target.closest && ev.target.closest("input, select, textarea")) return;
-    if (!document.getElementById("modal").hidden) return;
-    if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
-      if (!bbCurrent()) return;
-      bbStepCurve(ev.key === "ArrowRight" ? 1 : -1);
-      ev.preventDefault();
-    }
-  });
   // the points' own dragging first, so it is not a pan
   bbWirePlane(document.getElementById("bb-plane"));
-  ["bb-plane", "bb-curve"].forEach(id => makeZoomable(document.getElementById(id)));
+  bbWireGraph(document.getElementById("bb-graph"));
+  ["bb-plane", "bb-curve", "bb-graph"].forEach(id => makeZoomable(document.getElementById(id)));
   const panelHelp = (sel, key) => {
     const h = document.querySelector(sel);
     if (!h || h.querySelector(".help-btn")) return;
@@ -885,18 +1131,6 @@ function bbWire() {
   panelHelp("#bb-view .view-head h2", "bridgesCurve");
   const top = document.getElementById("btn-help");
   if (top) top.addEventListener("click", ev => { ev.helpClick = true; toggleHelp(top, "bridgesTop"); });
-}
-
-function bbStepCurve(dir) {
-  const list = bbListed(), i = list.findIndex(c => c.key === BB.sel);
-  const j = i + dir;
-  if (j < 0 || j >= list.length) return;
-  BB.sel = list[j].key;
-  const svg = document.getElementById("bb-curve");
-  if (svg._zoom) svg._zoom.reset();
-  bbShowResults();
-  const card = document.querySelector(`.bb-card[data-key="${CSS.escape(BB.sel)}"]`);
-  if (card) card.scrollIntoView({ block: "nearest" });
 }
 
 bbBoot().catch(err => {

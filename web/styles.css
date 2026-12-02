@@ -545,16 +545,16 @@ body.sort-dragging, body.sort-dragging * { cursor: grabbing !important; user-sel
 .bb-coords { display: grid; gap: 4px; margin-top: 6px; }
 .bb-coord-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 13px; }
 .bb-coord-name { min-width: 3.4em; display: inline-flex; align-items: center; gap: 6px; }
-.bb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
-.bb-chip[aria-pressed="false"] { opacity: .55; text-decoration: line-through; }
-.bb-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px;
-  max-height: 72vh; overflow: auto; padding: 2px; }
-.bb-card { display: grid; gap: 2px; padding: 4px; text-align: left; font-size: 12px; background: var(--panel);
-  color: var(--ink); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-.bb-card svg { width: 100%; height: auto; aspect-ratio: 3 / 2; pointer-events: none; }
-.bb-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
-.bb-kind-bridge { color: #d62728; }
-.bb-kind-real_cycle, .bb-kind-flat_cycle { color: #1f77b4; }
+.bridges-page #bb-graph { height: clamp(300px, 60vh, 720px); }
+@media (max-width: 900px) { .bridges-page #bb-graph { height: auto; aspect-ratio: 3 / 2; } }
+#bb-graph .bb-hit { cursor: pointer; }
+.bb-key-flatg { height: 6px; border-top: 2px solid #17a398; border-bottom: 2px solid #17a398; }
+.bb-key-sq { width: 10px; height: 10px; border: 2px solid #8a8a8f; }
+.bb-key-collapse { width: 12px; height: 12px; border: 2px dashed #8a8a8f; border-radius: 50%; }
+.bb-comps { padding-left: 18px; }
+.bb-cellbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.bb-cellbar .pc-slider { flex: 1 1 160px; min-width: 120px; }
+.linklike { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 .bb-details ul { padding-left: 18px; }
 .bb-table { border-collapse: collapse; font-size: 12px; margin-top: 6px; }
 .bb-table th, .bb-table td { border-bottom: 1px solid var(--line); padding: 2px 8px; text-align: left; }

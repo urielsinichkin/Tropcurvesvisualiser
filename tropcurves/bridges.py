@@ -371,7 +371,11 @@ class Problem:
                 ls = [lab[j] for j in inc[nd["id"]]]
                 nc = ls.count("C")
                 nu = len(ls)
-                if nd["point"] is None:
+                if nd["point"] is None and nu == 2:
+                    # a node inside an edge of the image: a vertex of Gamma only
+                    # where a real edge becomes a conjugate pair, or two pairs meet
+                    opts = [(True, "")] if nc >= 1 else []
+                elif nd["point"] is None:
                     opts = [(True, "")] + ([(False, "")] if nc == nu else [])
                 else:
                     kind = self.points[nd["point"]][0]
@@ -760,3 +764,614 @@ def _cycle_edges(nodes, edges) -> List[int]:
                     stack.append(u)
         deg[v] = 0
     return sorted(alive)
+
+
+
+# --- the one-parameter family ----------------------------------------------------------
+#
+# Genus-1 curves through |Delta| - 1 point conditions form a one-parameter
+# family: a 1-dimensional complex. Its 1-cells are the curves of one
+# combinatorial type (the solutions of one type are convex, so one cell per
+# type): positions affine in a parameter u on an interval. Its 0-cells are
+# where cells end: an edge reaches length 0 and is contracted (a vertex of
+# higher valence, a point on a vertex, a collapsed cycle).
+#
+# A cell's free parameter comes from one of three places (cutting at the
+# points, each piece contributes ends - 1 + its genus): a piece with two ends
+# (an end attached at a point sliding along a ray), a piece with a cycle that
+# breathes (a ray splitting at a sliding point, the branches meeting again),
+# or a node of the quotient inside an edge of the image -- where a real edge
+# becomes a conjugate pair, or two conjugate pairs meet -- sliding along it.
+# The search (bridges/search.js, opts.family) proposes the first two as
+# floating flows; the third comes from the rigid flows here.
+
+def _aff(x, y):
+    return (F(x), F(0), F(y), F(0))
+
+
+def _aff_at(p, u):
+    return (p[0] + u * p[1], p[2] + u * p[3])
+
+
+def _ray_aff(t, d):
+    """The point P + t d, P and t affine: t = (t0, t1)."""
+    return lambda P: (P[0] + t[0] * d[0], P[1] + t[1] * d[0], P[2] + t[0] * d[1], P[3] + t[1] * d[1])
+
+
+class Family(Problem):
+    """The 1-dimensional complex of genus-1 curves with conjugation through
+    the points, from the flows the page's search proposed (rigid and
+    floating), checked exactly."""
+
+    # --- rebuilding a flow with positions affine in u -----------------------------------
+    def build(self, flow: Dict[str, Any]) -> Optional[dict]:
+        """Nodes (affine positions), edges, the interval of u (None, None for a
+        rigid flow); None if the flow does not hold."""
+        try:
+            return self._build(flow)
+        except (BridgeError, KeyError, TypeError, ValueError, ZeroDivisionError):
+            return None
+
+    def _build(self, flow):
+        nodes: Dict[str, dict] = {}
+        for i, (_, x, y) in enumerate(self.points):
+            nodes[f"p{i}"] = {"id": f"p{i}", "pos": _aff(x, y), "point": i}
+        edges: List[dict] = []
+        cons: List[Tuple[F, F]] = []
+        used: Counter = Counter()
+        dets: List[int] = []
+        param = []
+        splits = {int(x["id"]): x["on"] for x in flow.get("splits", [])}
+        split_at: Dict[int, tuple] = {}
+        split_dirs: Dict[int, List[Vec]] = {}
+
+        def node(pos):
+            nid = f"v{len(nodes)}"
+            nodes[nid] = {"id": nid, "pos": pos, "point": None}
+            return nid
+
+        def vec(v):
+            return (int(v[0]), int(v[1]))
+
+        def slide(t):
+            """A point sliding along t's ray: P + u a, u > 0 (the parameter)."""
+            n0, a = ray(t)
+            P = nodes[n0]["pos"]
+            if P[1] or P[3]:
+                raise BridgeError("two free parameters")
+            if param:
+                raise BridgeError("two free parameters")
+            param.append(True)
+            cons.append((F(0), F(1)))
+            v = node((P[0], F(a[0]), P[2], F(a[1])))
+            edges.append({"a": n0, "b": v, "dir": a})
+            return v, a
+
+        def ray(t):
+            if "a" in t:
+                na, da = ray(t["a"])
+                nb, db = ray(t["b"])
+                d = vec(t["d"])
+                if _add(da, db) != d:
+                    raise BridgeError("directions do not add up")
+                den = _cross(da, db)
+                if den == 0:
+                    raise BridgeError("parallel rays")
+                PA, PB = nodes[na]["pos"], nodes[nb]["pos"]
+                D = tuple(PB[k] - PA[k] for k in range(4))
+                t0 = (D[0] * db[1] - D[2] * db[0]) / den
+                t1 = (D[1] * db[1] - D[3] * db[0]) / den
+                s0 = (D[0] * da[1] - D[2] * da[0]) / den
+                s1 = (D[1] * da[1] - D[3] * da[0]) / den
+                cons.append((t0, t1))
+                cons.append((s0, s1))
+                v = node(_ray_aff((t0, t1), da)(PA))
+                edges.append({"a": na, "b": v, "dir": da})
+                edges.append({"a": nb, "b": v, "dir": db})
+                dets.append(abs(den))
+                return v, d
+            if "on" in t:
+                v, a = slide(t["on"])
+                e, d = vec(t["e"]), vec(t["d"])
+                if _add(d, e) != a or _cross(a, e) == 0:
+                    raise BridgeError("a bad end")
+                edges.append({"a": v, "b": None, "dir": e})
+                dets.append(abs(_cross(a, e)))
+                return v, d
+            if "split" in t:
+                k = int(t["split"])
+                if k not in split_at:
+                    split_at[k] = slide(splits[k])
+                    split_dirs[k] = []
+                v, a = split_at[k]
+                d = vec(t["d"])
+                split_dirs[k].append(d)
+                return v, d
+            i, d = int(t["p"]), vec(t["d"])
+            if not 0 <= i < len(self.points):
+                raise BridgeError("not a point")
+            used[(i, d)] += 1
+            return f"p{i}", d
+
+        for t in flow["pieces"]:
+            n, d = ray(t)
+            edges.append({"a": n, "b": None, "dir": d})
+        for k, ds in split_dirs.items():
+            a = split_at[k][1]
+            if len(ds) != 2 or _add(ds[0], ds[1]) != a or _cross(ds[0], ds[1]) == 0:
+                raise BridgeError("a bad split")
+            dets.append(abs(_cross(ds[0], ds[1])))
+        # the points' rays, the ends, the area
+        rays = {int(i): [vec(v) for v in ds] for i, ds in flow.get("rays", [])}
+        for i in range(len(self.points)):
+            rs = rays.get(i, [])
+            if not _valid_point(rs, self.dirs):
+                return None
+            if Counter((i, d) for d in rs) != Counter({k: c for k, c in used.items() if k[0] == i}):
+                return None
+            if len(rs) == 3:
+                dets.append(abs(_cross(rs[0], rs[1])))
+        if not self.pool.feasible(Counter(e["dir"] for e in edges if e["b"] is None), exact=True):
+            return None
+        if sum(dets) > self.area2:
+            return None
+        # every bounded edge has positive length on the interval
+        for e in edges:
+            if e["b"] is not None:
+                cons.append(self._length(nodes, e))
+        lo, hi = (F(0) if param else None), None
+        for c0, c1 in cons:
+            if c1 == 0:
+                if c0 <= 0:
+                    return None
+            elif not param:
+                return None
+            elif c1 > 0:
+                lo = max(lo, -c0 / c1)
+            else:
+                hi = -c0 / c1 if hi is None else min(hi, -c0 / c1)
+        if param and hi is not None and hi <= lo:
+            return None
+        if not _connected(nodes, edges):
+            return None
+        return {"nodes": nodes, "edges": edges, "lo": lo, "hi": hi, "floating": bool(param)}
+
+    @staticmethod
+    def _length(nodes, e) -> Tuple[F, F]:
+        """An edge's length (in units of its direction), affine in u."""
+        A, B, d = nodes[e["a"]]["pos"], nodes[e["b"]]["pos"], e["dir"]
+        k = 0 if d[0] else 2
+        return ((B[k] - A[k]) / d[k // 2], (B[k + 1] - A[k + 1]) / d[k // 2])
+
+    # --- the cells ---------------------------------------------------------------------
+    def __init__(self, delta, points) -> None:
+        super().__init__(delta, points)
+        self.cells: Dict[str, dict] = {}
+        self.verts: Dict[str, dict] = {}
+        self.seen: set = set()
+        self.rejected = 0
+
+    def add(self, flows: Sequence[Dict[str, Any]]) -> None:
+        """Take more flows (from one more run of the search)."""
+        cells, verts = self.cells, self.verts
+        for fl in flows:
+            g = self.build(fl)
+            if g is None:
+                self.rejected += 1
+                continue
+            key = (fl.get("key") or "") + ("~" if g["floating"] else "")
+            if key in self.seen:
+                continue
+            self.seen.add(key)
+            node_list = list(g["nodes"].values())
+            if g["floating"]:
+                for L in self.label(node_list, g["edges"]):
+                    self._cell(cells, verts, g, L)
+            else:
+                for L in self.label(node_list, g["edges"]):
+                    if L["genus"] == 1:
+                        self._vertex(verts, g["nodes"], g["edges"], L, None)
+                    elif L["genus"] == 0:
+                        for flat in _flat_choices(self.points, g["nodes"], g["edges"], L):
+                            self._vertex(verts, g["nodes"], g["edges"], L, flat)
+                self._transitions(cells, verts, g)
+
+    def result(self) -> Dict[str, Any]:
+        cells, verts = self.cells, self.verts
+        deg: Counter = Counter()
+        for c in cells.values():
+            for k in c["ends"]:
+                if k is not None:
+                    deg[k] += 1
+        for k, v in verts.items():
+            v["degree"] = deg[k]
+        return {"cells": list(cells.values()), "vertices": list(verts.values()),
+                "components": _components(cells, verts), "rejected": self.rejected,
+                "area2": self.area2, "ends": len(self.delta), "s": self.s}
+
+    def summary(self) -> Dict[str, Any]:
+        return {"cells": len(self.cells), "vertices": len(self.verts), "rejected": self.rejected,
+                "kinds": dict(Counter(c["kind"] for c in self.cells.values()))}
+
+    def complex(self, flows: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+        self.add(flows)
+        return self.result()
+
+    def _transitions(self, cells, verts, g):
+        """Sliding nodes: on a rigid curve, a node where a real edge becomes a
+        conjugate pair (or two pairs meet) moves along an edge of even direction."""
+        nodes, edges = g["nodes"], g["edges"]
+        for j, e in enumerate(edges):
+            if not _even(e["dir"]):
+                continue
+            A = nodes[e["a"]]["pos"]
+            d = e["dir"]
+            T = {"id": "t", "pos": (A[0], F(d[0]), A[2], F(d[1])), "point": None}
+            n2 = dict(nodes)
+            n2["t"] = T
+            e2 = [x for k, x in enumerate(edges) if k != j]
+            e2.append({"a": e["a"], "b": "t", "dir": d})
+            e2.append({"a": "t", "b": e["b"], "dir": d})
+            lo, hi = F(0), None
+            if e["b"] is not None:
+                L0, _ = self._length(nodes, e)
+                hi = L0
+            g2 = {"nodes": n2, "edges": e2, "lo": lo, "hi": hi, "floating": True}
+            for L in self.label(list(n2.values()), e2):
+                self._cell(cells, verts, g2, L)
+
+    def _cell(self, cells, verts, g, L):
+        """A labelled floating type: a 1-cell if of genus 1 (or genus 0 with a
+        real edge of weight >= 2 to double)."""
+        if L["genus"] == 1:
+            self._add_cell(cells, verts, g, L, None)
+        elif L["genus"] == 0:
+            for flat in _flat_choices(self.points, g["nodes"], g["edges"], L):
+                self._add_cell(cells, verts, g, L, flat)
+
+    def _add_cell(self, cells, verts, g, L, flat):
+        lo, hi = g["lo"], g["hi"]
+        nodes, edges = g["nodes"], g["edges"]
+        kind = _kind(L, flat)
+        mid = (lo + hi) / 2 if hi is not None else None
+        if mid is not None:
+            key = _curve_key(nodes, edges, L, flat, at=mid)
+        else:
+            key = _curve_key(nodes, edges, L, flat, at=lo, moving=True)
+        if key in cells:
+            return
+        ends = []
+        for u in (lo, hi):
+            if u is None:
+                ends.append(None)
+                continue
+            D = _contract(nodes, edges, L, flat, u)
+            vkey = self._vertex(verts, D["nodes"], D["edges"], D["L"], D["flat"], D["genus_at"])
+            ends.append(vkey)
+        out = self._out(nodes, edges, L, flat, kind)
+        out.update({"key": key, "lo": float(lo), "hi": None if hi is None else float(hi),
+                    "lo_exact": str(lo), "hi_exact": None if hi is None else str(hi), "ends": ends})
+        cells[key] = out
+
+    def _vertex(self, verts, nodes, edges, L, flat, genus_at=None):
+        """A 0-cell (a curve at a point of the family), by key."""
+        genus_at = genus_at or {}
+        key = _curve_key(nodes, edges, L, flat, at=F(0), genus_at=genus_at)
+        if key not in verts:
+            kind = "collapse" if any(genus_at.values()) else _kind(L, flat)
+            out = self._out(nodes, edges, L, flat, kind, genus_at)
+            out["key"] = key
+            verts[key] = out
+        return key
+
+    def _out(self, nodes, edges, L, flat, kind, genus_at=None):
+        """The page's description of a curve; node positions as x + u vx."""
+        genus_at = genus_at or {}
+        lab, fixed, where = L["labels"], L["fixed"], L["where"]
+        node_list = list(nodes.values())
+        idx = {nd["id"]: k for k, nd in enumerate(node_list)}
+        inc: Dict[str, List[int]] = {nd["id"]: [] for nd in node_list}
+        for j, e in enumerate(edges):
+            inc[e["a"]].append(j)
+            if e["b"] is not None:
+                inc[e["b"]].append(j)
+        role = [""] * len(edges)
+        if kind == "bridge":
+            for c in L["conjugate_components"]:
+                if c["attachments"] == 2:
+                    for j in c["edges"]:
+                        role[j] = "bridge"
+        if kind == "real_cycle":
+            for j in _cycle_edges(node_list, edges):
+                role[j] = "cycle"
+        flat_edges = set(flat["edges"]) if flat else set()
+        for j in range(len(edges)):
+            if j in flat_edges:
+                role[j] = "cycle"
+        out_nodes = []
+        for k, nd in enumerate(node_list):
+            js = inc[nd["id"]]
+            nr = sum(1 for j in js if lab[j] == "R") + sum(1 for j in js if j in flat_edges)
+            nc = sum(1 for j in js if lab[j] == "C")
+            legs = 0
+            if nd["point"] is not None:
+                legs = 1 if self.points[nd["point"]][0] == "thin" else 2
+            P = nd["pos"]
+            out_nodes.append({"id": nd["id"], "x": float(P[0]), "vx": float(P[1]), "y": float(P[2]),
+                              "vy": float(P[3]), "point": nd["point"], "fixed": fixed[k],
+                              "valence": (nr + 2 * nc) if fixed[k] else nc, "legs": legs,
+                              "genus": genus_at.get(nd["id"], 0)})
+        out_edges = []
+        for j, e in enumerate(edges):
+            d = e["dir"]
+            gd = _half(d) if lab[j] == "C" else d
+            out_edges.append({"id": f"e{j}", "a": e["a"], "b": e["b"], "dir": list(d), "label": lab[j],
+                              "weight": _gcd(gd), "role": role[j]})
+        pts = []
+        for k, nd in enumerate(node_list):
+            if nd["point"] is not None:
+                pts.append({"i": nd["point"], "kind": self.points[nd["point"]][0], "where": where[k]})
+        pts.sort(key=lambda p: p["i"])
+        res = {"kind": kind, "nodes": out_nodes, "edges": out_edges, "points": pts,
+               "conjugate_end_pairs": sum(1 for j, e in enumerate(edges) if e["b"] is None and lab[j] == "C"),
+               "conjugate_components": [{"edges": [f"e{j}" for j in c["edges"]], "attachments": c["attachments"]}
+                                        for c in L["conjugate_components"]],
+               "flat": None}
+        if flat:
+            res["flat"] = {"edges": [f"e{j}" for j in flat["edges"]], "weights": flat["weights"],
+                           "strand": {str(p): b for p, b in flat["strand"].items()}}
+        return res
+
+
+def _connected(nodes, edges) -> bool:
+    parent = {k: k for k in nodes}
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for e in edges:
+        if e["b"] is not None:
+            parent[find(e["a"])] = find(e["b"])
+    return len({find(k) for k in nodes}) == 1
+
+
+def _kind(L, flat) -> str:
+    if flat:
+        return "flat_cycle"
+    if L["b1_quotient"] == 1:
+        return "real_cycle"
+    if L["genus"] == 1:
+        return "bridge"
+    return "genus0"
+
+
+def _flat_choices(points, nodes, edges, L):
+    """Ways to split a real bounded chain of weight >= 2 (through thin points)
+    into two parallel real edges."""
+    lab = L["labels"]
+    node_list = list(nodes.values())
+    inc: Dict[str, List[int]] = {nd["id"]: [] for nd in node_list}
+    for j, e in enumerate(edges):
+        inc[e["a"]].append(j)
+        if e["b"] is not None:
+            inc[e["b"]].append(j)
+
+    def through(v):
+        if v is None:
+            return False
+        nd = nodes[v]
+        return nd["point"] is not None and points[nd["point"]][0] == "thin" and len(inc[v]) == 2 and \
+            all(lab[j] == "R" for j in inc[v])
+    done = set()
+    for j0, e0 in enumerate(edges):
+        if j0 in done or lab[j0] != "R" or _gcd(e0["dir"]) < 2:
+            continue
+        chain, pts_on, ends_ = [j0], [], []
+        for start in (e0["a"], e0["b"]):
+            prev, v = j0, start
+            while through(v):
+                pts_on.append(nodes[v]["point"])
+                nxt = [j for j in inc[v] if j != prev][0]
+                chain.append(nxt)
+                e = edges[nxt]
+                v = e["b"] if e["a"] == v else e["a"]
+                prev = nxt
+            ends_.append(v)
+        done.update(chain)
+        if None in ends_:
+            continue
+        w = _gcd(e0["dir"])
+        for w1 in range(1, w // 2 + 1):
+            for bits in product((1, 2), repeat=len(pts_on)):
+                if w1 == w - w1 and pts_on and bits[0] == 2:
+                    continue
+                yield {"edges": sorted(chain), "weights": [w1, w - w1], "strand": dict(zip(pts_on, bits))}
+
+
+def _canon_num(x: F) -> str:
+    return f"{x.numerator}/{x.denominator}"
+
+
+def _curve_key(nodes, edges, L, flat, at, moving=False, genus_at=None) -> str:
+    """A curve's identity: node positions at u = at (and, for a ray, how the
+    nodes move, normalized), edges by node, labels, fixedness."""
+    genus_at = genus_at or {}
+    lab, fixed = L["labels"], L["fixed"]
+    node_list = list(nodes.values())
+    vel = None
+    if moving:
+        vs = [abs(c) for nd in node_list for c in (nd["pos"][1], nd["pos"][3]) if c]
+        m = max(vs) if vs else F(1)
+        vel = [(nd["pos"][1] / m, nd["pos"][3] / m) for nd in node_list]
+    desc = []
+    for k, nd in enumerate(node_list):
+        x, y = _aff_at(nd["pos"], at)
+        d = (_canon_num(x), _canon_num(y), -1 if nd["point"] is None else nd["point"], int(fixed[k]),
+             genus_at.get(nd["id"], 0))
+        if vel:
+            d = d + (_canon_num(vel[k][0]), _canon_num(vel[k][1]))
+        desc.append(d)
+    order = sorted(range(len(node_list)), key=lambda k: desc[k])
+    rank = {node_list[k]["id"]: r for r, k in enumerate(order)}
+    flat_edges = set(flat["edges"]) if flat else set()
+    es = []
+    for j, e in enumerate(edges):
+        a = rank[e["a"]]
+        b = rank[e["b"]] if e["b"] is not None else -1
+        if b != -1 and b < a:
+            a, b = b, a
+        es.append((a, b, e["dir"][0], e["dir"][1], lab[j], j in flat_edges))
+    es.sort()
+    fl = ""
+    if flat:
+        fl = str(flat["weights"]) + str(sorted(flat["strand"].items()))
+    return repr([desc[k] for k in order]) + repr(es) + fl
+
+
+def _contract(nodes, edges, L, flat, u) -> dict:
+    """The curve at u = an end of the cell: edges of length 0 contracted. A
+    cycle of Gamma contracted with them becomes genus at the vertex."""
+    lab, fixed, where = L["labels"], L["fixed"], L["where"]
+    node_list = list(nodes.values())
+    idx = {nd["id"]: k for k, nd in enumerate(node_list)}
+    zero = []
+    for j, e in enumerate(edges):
+        if e["b"] is None:
+            continue
+        c0, c1 = Family._length(nodes, e)
+        if c0 + c1 * u == 0:
+            zero.append(j)
+    parent = {nd["id"]: nd["id"] for nd in node_list}
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for j in zero:
+        parent[find(edges[j]["a"])] = find(edges[j]["b"])
+    groups: Dict[str, List[str]] = {}
+    for nd in node_list:
+        groups.setdefault(find(nd["id"]), []).append(nd["id"])
+    new_nodes: Dict[str, dict] = {}
+    new_fixed: Dict[str, bool] = {}
+    new_where: Dict[str, str] = {}
+    for root, members in groups.items():
+        x, y = _aff_at(nodes[members[0]]["pos"], u)
+        pt = [nodes[m]["point"] for m in members if nodes[m]["point"] is not None]
+        new_nodes[root] = {"id": root, "pos": (x, F(0), y, F(0)), "point": pt[0] if pt else None}
+        new_fixed[root] = any(fixed[idx[m]] for m in members)
+        new_where[root] = next((where[idx[m]] for m in members if nodes[m]["point"] is not None), "")
+    keep = [j for j in range(len(edges)) if j not in set(zero)]
+    new_edges = []
+    new_lab = []
+    for j in keep:
+        e = edges[j]
+        new_edges.append({"a": find(e["a"]), "b": None if e["b"] is None else find(e["b"]), "dir": e["dir"]})
+        new_lab.append(lab[j])
+    new_flat = None
+    merged = {m for ms in groups.values() if len(ms) > 1 for m in ms}
+    if flat:
+        rest = [keep.index(j) for j in flat["edges"] if j in keep]
+        if rest:
+            strand = {p: b for p, b in flat["strand"].items()
+                      if not any(nodes[m]["point"] == p for m in merged)}
+            new_flat = {"edges": rest, "weights": flat["weights"], "strand": strand}
+    # the genus each merged vertex takes: Gamma's cycles among its contracted edges
+    genus_at: Dict[str, int] = {}
+    flat_set = set(flat["edges"]) if flat else set()
+    for root, members in groups.items():
+        if len(members) < 2:
+            continue
+        inner = [j for j in zero if find(edges[j]["a"]) == root]
+        g = _gamma_b1(members, [edges[j] for j in inner], [lab[j] for j in inner],
+                      {m: fixed[idx[m]] for m in members}, [j in flat_set for j in inner])
+        if g:
+            genus_at[root] = g
+    # two parallel real edges between the same nodes (a cycle gone flat): one
+    # edge of the summed weight, split -- as a flat cycle is written
+    if new_flat is None:
+        by_ends: Dict[tuple, List[int]] = {}
+        for k, e in enumerate(new_edges):
+            if e["b"] is not None and new_lab[k] == "R":
+                pair = tuple(sorted((e["a"], e["b"])))
+                by_ends.setdefault(pair + (_primitive(e["dir"])[0] if e["a"] <= e["b"]
+                                           else _primitive(_neg(e["dir"]))[0],), []).append(k)
+        for ks in by_ends.values():
+            if len(ks) == 2:
+                k1, k2 = ks
+                e1, e2 = new_edges[k1], new_edges[k2]
+                d2 = e2["dir"] if e2["a"] == e1["a"] else _neg(e2["dir"])
+                w = sorted((_gcd(e1["dir"]), _gcd(d2)))
+                new_edges[k1] = {"a": e1["a"], "b": e1["b"], "dir": _add(e1["dir"], d2)}
+                del new_edges[k2]
+                del new_lab[k2]
+                new_flat = {"edges": [k1 if k1 < k2 else k1 - 1], "weights": w, "strand": {}}
+                break
+    nl = list(new_nodes.values())
+    LD = {"labels": new_lab, "fixed": [new_fixed[nd["id"]] for nd in nl], "where": [new_where[nd["id"]] for nd in nl]}
+    LD.update(Problem._genus(nl, new_edges, new_lab, LD["fixed"]) or {"b1_quotient": 0, "genus": 0,
+                                                                         "conjugate_components": []})
+    return {"nodes": new_nodes, "edges": new_edges, "L": LD, "flat": new_flat, "genus_at": genus_at}
+
+
+def _gamma_b1(members, edges, labels, fixed, flat_flags) -> int:
+    """b1 of the part of Gamma over these nodes and edges: fixed nodes once,
+    others twice (one on each sheet); real edges once, conjugate and flat
+    edges twice."""
+    verts = set()
+    for m in members:
+        verts |= {(m, 0)} if fixed[m] else {(m, 1), (m, 2)}
+    parent = {v: v for v in verts}
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    E = 0
+    for e, lab, flat in zip(edges, labels, flat_flags):
+        copies = (1, 2) if lab == "C" else (0, 0) if flat else (0,)
+        for sh in copies:
+            a = (e["a"], 0) if fixed[e["a"]] else (e["a"], sh or 1)
+            b = (e["b"], 0) if fixed[e["b"]] else (e["b"], sh or 1)
+            E += 1
+            parent[find(a)] = find(b)
+    C = len({find(v) for v in verts})
+    return E - len(verts) + C
+
+
+def _components(cells, verts) -> List[dict]:
+    """Connected components of the complex: vertices, cells, rays, loops."""
+    parent = {k: k for k in verts}
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for c in cells.values():
+        ks = [k for k in c["ends"] if k is not None]
+        for k in ks[1:]:
+            parent[find(ks[0])] = find(k)
+    comps: Dict[str, dict] = {}
+    for k in verts:
+        comps.setdefault(find(k), {"vertices": [], "cells": []})["vertices"].append(k)
+    lone = 0
+    for c in cells.values():
+        ks = [k for k in c["ends"] if k is not None]
+        if ks:
+            comps[find(ks[0])]["cells"].append(c["key"])
+        else:
+            lone += 1
+            comps[f"line{lone}"] = {"vertices": [], "cells": [c["key"]]}
+    out = []
+    for comp in comps.values():
+        cs = [cells[k] for k in comp["cells"]]
+        rays = sum(1 for c in cs for k in c["ends"] if k is None)
+        out.append({"vertices": comp["vertices"], "cells": comp["cells"], "rays": rays,
+                    "loops": max(0, len(cs) - (len(comp["vertices"]) + rays) + 1)})
+    out.sort(key=lambda c: -len(c["cells"]))
+    return out

@@ -753,6 +753,20 @@ class Session:
         flat cycles (and genus 0, when asked)."""
         return bridges.Curves(delta, points).curves(flows, genus0=genus0)
 
+    # the one-parameter family, built up run by run of the page's search
+    def bridges_family_start(self, delta: List[Any], points: List[Dict[str, Any]]) -> Dict[str, Any]:
+        self._family = bridges.Family(delta, points)
+        return self._family.summary()
+
+    def bridges_family_add(self, flows: List[Dict[str, Any]]) -> Dict[str, Any]:
+        self._family.add(flows)
+        return self._family.summary()
+
+    def bridges_family(self) -> Dict[str, Any]:
+        """The complex so far: its 1-cells (families of one type), 0-cells
+        (where they end or meet) and components."""
+        return self._family.result()
+
     def poly_regenerate(self, wall_id: str, vertex: str, index: int, points: Dict[str, Any],
                         lines: Dict[str, Any], z: List[Any], scale: Any = 1) -> Dict[str, Any]:
         """Go on into a regeneration: its type (in the library) and the point
