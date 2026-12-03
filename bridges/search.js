@@ -72,7 +72,7 @@ function bridgesSearch(delta, points0, opts = {}) {
     px = qx; py = qy;
   }
   area2 = Math.abs(area2);
-  const slack = area2 - Math.max(0, nEnds - s - 2);
+  const slack = area2 - Math.max(0, nEnds - s - 2) + (opts.extraSlack || 0);
   const scale = 1 + Math.max(...points.map(p => Math.max(Math.abs(p.x), Math.abs(p.y))));
   const EPS = 1e-9 * scale;
   const stats = Object.assign(opts.stats || {}, { groups: 0, area2, slack, directions: dirs.length });
