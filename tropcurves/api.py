@@ -762,6 +762,11 @@ class Session:
         self._family.add(flows)
         return self._family.summary()
 
+    def bridges_family_walk(self, steps: int = 20) -> Dict[str, Any]:
+        """Walk on from the curves found: every way each one regenerates (a few
+        curves a call, so the page can show progress)."""
+        return self._family.walk(steps)
+
     def bridges_family(self) -> Dict[str, Any]:
         """The complex so far: its 1-cells (families of one type), 0-cells
         (where they end or meet) and components."""

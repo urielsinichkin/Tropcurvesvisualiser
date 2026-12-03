@@ -515,7 +515,8 @@ correspondence theorem for bridge and broccoli curves: a degree Δ (P² degree
 d, P¹×P¹ bidegree (a, b), or a custom list of ends) and s; |Δ| − 2s − 1 thin
 and s fat points, dragged in the plane (mouse, touch, Pencil: the handles'
 pointer handlers come before `makeZoomable`'s, as on the polyhedron page);
-**Find curves** lists every *rigid* genus-1 curve h : Γ → ℝ² of degree Δ
+**Find the family** computes the one-parameter family of genus-1 curves
+h : Γ → ℝ² of degree Δ
 with an isometric involution σ, h∘σ = h, thin points fixed by σ, fat points a
 conjugate pair on vertices (two swapped legs at a fixed vertex, or a pair of
 conjugate vertices) or on conjugate edges.
@@ -558,56 +559,98 @@ for comparison). Check: with s = 0 the all-real genus-0 curves through 8
 points have Mikhalkin multiplicities summing to 12; tests build Γ explicitly
 for every listed curve (b₁ = 1, connected, balanced, ends = Δ).
 
-**The one-parameter family (`Family`, `search.js` with `family`).** The
-points impose |Δ| − 1 conditions on genus-1 curves, so the solutions form a
-1-dimensional complex, and the page computes it whole. A 1-cell is the set of
-curves of one type (convex, so one cell per type): node positions affine in a
-parameter u on an interval. Cutting at the points, each piece contributes
-(ends − 1 + genus), so a cell's freedom comes from exactly one of: a piece
-with two ends (`emit`: an end attached at a point sliding along a ray, u > 0);
-a piece whose cycle breathes (`br`/`cyc`: a ray splitting at a sliding point,
-the two branches merging again; the split is canonically on the subtree with
-the lowest point, so each cycle is built once, and never in a run that already
-cuts a point, which would make genus 2); or a 2-valent node of Γ/σ (a real
-edge turning into a conjugate pair, or two pairs pinching) sliding along an
-edge of a rigid flow (`_transitions`, from the rigid flows in Python).
-Counting pieces gives the extra rules: a sliding end needs Σ(ν − 2) = s − k −
-1 + b₁, and the area budget loses 1 for a sliding end, 2 for a breathing cycle.
+**The one-parameter family (`Family`).** The points impose |Δ| − 1
+conditions on genus-1 curves, so the solutions form a 1-dimensional complex,
+and the page computes it whole. A 1-cell is the set of curves of one type
+(convex, so one cell per type): node positions affine in a parameter u on an
+interval. Cutting at the points, each piece contributes (ends − 1 + genus), so
+a cell's freedom comes from exactly one of: a piece with two ends (an end
+sliding along a ray); a piece whose cycle breathes (pieces may also be closed
+polygons with no end, hanging on rays -- the old "each piece is a flow" lemma
+fails in genus 1); or a 2-valent node of Γ/σ sliding along an end.
 
-In the search a floating group's start is P + s W in its own parameter s, with
-an interval; constraints t(s) > 0, r(s) > 0 restrict it (`restrict`, which also
-rejects an empty interval coming in). Once a floating ray meets a rigid ray R,
-everything after depends only on R, the direction and the points used, so those
-groups are shared (`mergeFloat`, kind `fm`, keyed on R), parametrized by
-position along R, each alternative keeping its map s → r; the expansion carries
-the interval through. The root's third ray is looked up by its forced direction.
-Timings (node, cubics, all runs): s = 4 15 s, s = 3 88 s, s = 2 290 s, s = 1 450 s,
-s = 0 220 s; conics instant. The tree run and each cut-point run take 10-80 s
-for few fat points (2-6 million groups), so the page shows progress per run.
+*Rule (b), transitions.* A 2-valent unmarked node of Γ/σ (a real edge turning
+into a conjugate pair) is allowed only along an end (`label`: one incident
+edge must be an end; `_transitions`: ends only). Every bounded edge is wholly
+real or wholly a conjugate pair.
 
-Python (`Family.add`/`result`) rebuilds each flow with affine positions
-(`_build`: each merge adds t, s > 0, each slide u > 0, each bounded edge its
-length > 0; the interval is exact), labels it (a 2-valent unmarked node only as
-a transition or pinch, fixed), and makes a cell of each genus-1 labelling (and
-of each genus-0 labelling with a real chain of weight ≥ 2 doubled). A cell is
-identified by its curve at the midpoint (invariant under affine
-reparametrization; a ray: its start and normalized velocities). Each finite end
-is contracted (`_contract`): zero-length edges merged, a cycle of Γ among them
-becoming genus at the vertex (a *collapse* 0-cell), two parallel real edges
-between the same nodes rewritten as one flat edge (so a cycle that goes flat
-meets the rigid flat-cycle curve). 0-cells are also the rigid genus-1 curves and
-rigid flat cycles. `result` gives degrees and components (vertices, cells, rays,
-independent loops). A 0-cell on a single cell is a *fold* (the family turns
-back), e.g. two identical ends at one vertex.
+*Seeds: the rigid search.* `search.js` without `family` finds the rigid curves
+(tree run plus one run per point for cycles through it). A point may meet four
+edges (ν = 4: two lines of the curve crossing at it; `valid` accepts it if no
+two rays are positively parallel; its cost `pointCost` counts the two
+triangles of the dual quadrilateral plus excess 2); step "3b" of the DP adds
+these alternatives (`nu4`) when the budget allows ex ≥ 2, and the root tries
+4-ray combinations. Python's `_point_dets` matches. Times (node, cubics):
+s = 4 0.7 s, s = 3 2.4 s, s = 2 6.8 s.
+
+*The walk (`Family.walk`, resumable: `walk(steps)` returns walked / pending /
+done).* Starting 0-cells: rigid genus-1 curves, rigid genus-0 curves with a
+real chain of weight ≥ 2 doubled (flat), and -- via `_seed_births` -- each
+fixed node of a rigid genus-0 curve as a vertex of genus 1. From a 0-cell D,
+`_regenerate` tries every regeneration: `_splits_at` pulls a subset of the
+edge-ends at a node v off to a new node w along a new edge (direction the sum
+of the moved ones; w must be a vertex or a point of label change); at a vertex
+of genus 1, `_births` replaces it by a polygon (each cyclic order of the
+edge-ends, each first-side direction from the direction set; a point at any
+corner, or on a side as a corner of its own) and `_splits_at` grows a bridge
+(a new conjugate edge). `_try_cell`: the float kernel of the type's edge
+equations must have dimension 1, then the exact nullspace (`moduli._nullspace`)
+gives the velocities; the new edges must grow (sign fixed so), every old
+length must be > 0 at D, the cell ends (hi) where the first old edge reaches
+0 (or at ∞). Labels: D's on the old edges and nodes, anything on the new ones
+consistent with the split node's fixedness; genus 1 kept (genus 0 with D's
+flat choice). The far end is contracted (`_contract`) to a new 0-cell, which
+the walk regenerates in turn. 0-cell keys must be canonical: `_curve_key`
+sorts nodes by position and data and writes each bounded edge from the lower
+node, *reversing its direction when it flips the edge* (a missing reversal made
+the same cell appear under two keys, which looked like gaps in the walk).
+
+*Flat cycles opening.* A flat chain's two strands meet at both ends, so no
+single split parts them; `_unflatten` writes the chain as its two strands and
+`_try_splits` splits both end nodes at once (at each, exactly one strand moves:
+`_split_options(..., parting)`), a thin quadrilateral whose two new edges grow
+together. Splits in the flat form (both strands together) are tried as usual.
+
+*Isolated 0-cells.* Some curves are on no cell, and the tests check each is
+held by the conjugation: a bridge with an unmarked vertex where real and
+conjugate edges meet (σ-equivariant resolutions would need a bounded transition
+edge, excluded by rule (b)), or a flat cycle ending at a fat point where the
+doubled edge goes on as a conjugate pair (a node taking one strand would be
+fixed, so would take both conjugate edges).
+
+*Coverage.* `search.js` with `family` (every floating flow: sliding ends,
+breathing cycles) is kept as an independent check, far slower (cubics s = 4
+130 s) and incomplete (it misses polygon pieces). Cubics with four fat points:
+the walk gives 165 cells / 130 0-cells in 3 s, containing all 99 of the
+exhaustive search's cells; the 66 extra cells pass the independent checks.
+Walk times (CPython, cubics): s = 2 1.4 s, s = 1 1.7 s, s = 0 1.2 s, the rigid
+search 7-15 s before it; on the page (Pyodide) cubics take 8 s (s = 4) to
+15 s (s = 0) in all.
+
+Python (`Family.add`/`result`) rebuilds each flow exactly (`_build`: each
+merge adds t, s > 0, each slide u > 0, each bounded edge its length > 0),
+labels it and makes a cell of each genus-1 labelling (and of each genus-0
+labelling with a real chain of weight ≥ 2 doubled). A cell is identified by its
+curve at the midpoint (invariant under affine reparametrization; a ray: its
+start and normalized velocities). Each finite end is contracted (`_contract`):
+zero-length edges merged, a cycle of Γ among them becoming genus at the vertex
+(a *collapse* 0-cell), two parallel real edges between the same nodes
+rewritten as one flat edge. `result` gives degrees and components (vertices,
+cells, rays, independent loops). A 0-cell on a single cell is a *fold* (the
+family turns back), e.g. two identical ends at one vertex.
 
 Checks (tests): every cell's type has a solution space of dimension exactly 1
 and every non-collapse 0-cell dimension 0 (rank of the edge equations, exact);
 every curve listed has Γ of genus 1 (built explicitly), balanced, with the
-degree's ends and the point rules.
+degree's ends and the point rules; no cell has a 4-valent vertex or a thin
+point on a vertex; on conics the walk contains the exhaustive complex; a
+curve's key does not depend on how its edges are stored.
 
-**Page.** Find the family runs the search in a Web Worker, a run at a time
-(the tree run, then one per point for cycles through it), each batch added in
-Python (`bridges_family_start/add`, `bridges_family`), with progress and Stop.
+**Page.** Find the family runs the rigid search in a Web Worker, a run at a
+time (the tree run, then one per point for cycles through it), each batch
+added in Python (`bridges_family_start/add`); then walks in steps of 15 0-cells
+(`bridges_family_walk`, between setTimeouts so the page stays live and Stop
+works), and draws `bridges_family`.
 The complex is drawn as a graph (force layout per component; edges coloured by
 the cell's kind, dashed to ∞; dots for 0-cells, squares for collapses); a cell
 shows its curve with a slider along u (and ▶), a ray up to where its motion is

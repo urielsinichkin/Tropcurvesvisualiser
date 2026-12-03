@@ -270,15 +270,32 @@ def _merge(A: _R, B: _R) -> Optional[Tuple[F, F, int]]:
     return A.x + t * A.d[0], A.y + t * A.d[1], den
 
 
+def _point_dets(rs: Sequence[Vec]) -> int:
+    """The area a point at a vertex takes: |det| of two of 3 rays; for 4, the
+    two triangles of its dual quadrilateral (rays in angular order)."""
+    if len(rs) == 3:
+        return abs(_cross(rs[0], rs[1]))
+    if len(rs) == 4:
+        o = sorted(rs, key=lambda v: math.atan2(v[1], v[0]))
+        return abs(_cross(o[0], o[1])) + abs(_cross(_add(o[0], o[1]), o[2]))
+    return 0
+
+
 def _valid_point(rs: Sequence[Vec], dirs) -> bool:
-    """Rays leaving a marked point: two opposite ones, or three balanced ones,
-    pairwise not parallel."""
+    """Rays leaving a marked point: two opposite ones, three balanced ones
+    pairwise not parallel, or four balanced ones (a point at a 4-valent
+    vertex) no two the same way."""
     if len(rs) == 2:
         return _add(rs[0], rs[1]) == (0, 0)
     if len(rs) == 3:
         a, b, c = rs
         return _add(_add(a, b), c) == (0, 0) and _cross(a, b) != 0 and _cross(a, c) != 0 \
             and _cross(b, c) != 0
+    if len(rs) == 4:
+        if sum(r[0] for r in rs) or sum(r[1] for r in rs):
+            return False
+        return all(not (_cross(a, b) == 0 and a[0] * b[0] + a[1] * b[1] > 0)
+                   for i, a in enumerate(rs) for b in rs[i + 1:])
     return False
 
 
@@ -374,7 +391,10 @@ class Problem:
                 if nd["point"] is None and nu == 2:
                     # a node inside an edge of the image: a vertex of Gamma only
                     # where a real edge becomes a conjugate pair, or two pairs meet
-                    opts = [(True, "")] if nc >= 1 else []
+                    # -- and only along an end: inside a bounded edge it could sit
+                    # anywhere, one more free parameter the image does not see, so
+                    # a bounded edge is wholly real or wholly a conjugate pair
+                    opts = [(True, "")] if nc >= 1 and any(edges[j]["b"] is None for j in inc[nd["id"]]) else []
                 elif nd["point"] is None:
                     opts = [(True, "")] + ([(False, "")] if nc == nu else [])
                 else:
@@ -571,7 +591,7 @@ class Curves:
             return None
         # area: the image's vertices are dual to disjoint cells of the polygon
         total = sum(abs(v[6]) for t in trees for v in _tree_vertices(t))
-        total += sum(abs(_cross(rs[0], rs[1])) for rs in rays.values() if len(rs) == 3)
+        total += sum(_point_dets(rs) for rs in rays.values() if len(rs) >= 3)
         if total > S.area2:
             return None
         return trees
@@ -909,8 +929,8 @@ class Family(Problem):
                 return None
             if Counter((i, d) for d in rs) != Counter({k: c for k, c in used.items() if k[0] == i}):
                 return None
-            if len(rs) == 3:
-                dets.append(abs(_cross(rs[0], rs[1])))
+            if len(rs) >= 3:
+                dets.append(_point_dets(rs))
         if not self.pool.feasible(Counter(e["dir"] for e in edges if e["b"] is None), exact=True):
             return None
         if sum(dets) > self.area2:
@@ -950,6 +970,8 @@ class Family(Problem):
         self.verts: Dict[str, dict] = {}
         self.seen: set = set()
         self.rejected = 0
+        self.exact: Dict[str, dict] = {}
+        self.walked: set = set()
 
     def add(self, flows: Sequence[Dict[str, Any]]) -> None:
         """Take more flows (from one more run of the search)."""
@@ -974,7 +996,25 @@ class Family(Problem):
                     elif L["genus"] == 0:
                         for flat in _flat_choices(self.points, g["nodes"], g["edges"], L):
                             self._vertex(verts, g["nodes"], g["edges"], L, flat)
+                        self._seed_births(g, L)
                 self._transitions(cells, verts, g)
+
+    def _seed_births(self, g, L):
+        """A rigid curve of genus 0 with a vertex of genus 1 is where a cycle
+        collapses: grow one out of each fixed node (a polygon, or a bridge)."""
+        nodes = {k: dict(v, pos=(v["pos"][0], F(0), v["pos"][2], F(0))) for k, v in g["nodes"].items()}
+        edges = g["edges"]
+        D = {"nodes": nodes, "edges": edges, "L": L, "flat": None, "genus_at": {}}
+        node_list = list(nodes.values())
+        inc: Dict[str, List[Tuple[int, Vec]]] = {nd["id"]: [] for nd in node_list}
+        for j, e in enumerate(edges):
+            inc[e["a"]].append((j, e["dir"]))
+            if e["b"] is not None:
+                inc[e["b"]].append((j, _neg(e["dir"])))
+        for k, nd in enumerate(node_list):
+            if L["fixed"][k]:
+                self._births(D, nd["id"], inc[nd["id"]])
+                self._splits_at(D, nd["id"], inc[nd["id"]])
 
     def result(self) -> Dict[str, Any]:
         cells, verts = self.cells, self.verts
@@ -998,12 +1038,13 @@ class Family(Problem):
         return self.result()
 
     def _transitions(self, cells, verts, g):
-        """Sliding nodes: on a rigid curve, a node where a real edge becomes a
-        conjugate pair (or two pairs meet) moves along an edge of even direction."""
+        """Sliding nodes: on a rigid curve, a node where a real end of even
+        direction becomes a conjugate pair of ends (or two pairs meet) moves
+        along the end."""
         nodes, edges = g["nodes"], g["edges"]
         for j, e in enumerate(edges):
-            if not _even(e["dir"]):
-                continue
+            if not _even(e["dir"]) or e["b"] is not None:
+                continue                         # along an end only (see label)
             A = nodes[e["a"]]["pos"]
             d = e["dir"]
             T = {"id": "t", "pos": (A[0], F(d[0]), A[2], F(d[1])), "point": None}
@@ -1062,6 +1103,10 @@ class Family(Problem):
             out = self._out(nodes, edges, L, flat, kind, genus_at)
             out["key"] = key
             verts[key] = out
+            # kept exactly, for walking on from it
+            self.exact[key] = {"nodes": {k: dict(v, pos=(v["pos"][0], F(0), v["pos"][2], F(0))) if v["pos"][1] or v["pos"][3]
+                                         else v for k, v in nodes.items()},
+                               "edges": edges, "L": L, "flat": flat, "genus_at": genus_at}
         return key
 
     def _out(self, nodes, edges, L, flat, kind, genus_at=None):
@@ -1220,9 +1265,10 @@ def _curve_key(nodes, edges, L, flat, at, moving=False, genus_at=None) -> str:
     for j, e in enumerate(edges):
         a = rank[e["a"]]
         b = rank[e["b"]] if e["b"] is not None else -1
+        dx, dy = e["dir"]
         if b != -1 and b < a:
-            a, b = b, a
-        es.append((a, b, e["dir"][0], e["dir"][1], lab[j], j in flat_edges))
+            a, b, dx, dy = b, a, -dx, -dy           # the same edge read the other way
+        es.append((a, b, dx, dy, lab[j], j in flat_edges))
     es.sort()
     fl = ""
     if flat:
@@ -1375,3 +1421,402 @@ def _components(cells, verts) -> List[dict]:
                     "loops": max(0, len(cs) - (len(comp["vertices"]) + rays) + 1)})
     out.sort(key=lambda c: -len(c["cells"]))
     return out
+
+
+
+# --- walking: from each curve where cells end, every way it regenerates ----------------
+#
+# A 0-cell D is a rigid curve. The cells ending at D are the types T that
+# contract to D: resolve one node of D -- split a vertex in two joined by a new
+# edge, move a point off a vertex onto one of its edges, pull a node where a
+# real edge becomes a conjugate pair out of a vertex -- or grow a cycle back
+# out of a vertex of genus 1. T is a cell through D when the curves of type T
+# through the points form a line through D (the kernel of T's edge equations
+# is one-dimensional) and moving along it lengthens the new edges; the cell
+# runs until another length reaches 0, where the other end is contracted. So
+# the complex is found from any curve on each component, by local linear
+# algebra.
+
+def _kernel_float(n, rows):
+    """A basis of the kernel of rows (floats), by elimination: the dimension,
+    and a vector if it is one."""
+    m = [r[:] for r in rows]
+    piv = []
+    r = 0
+    for c in range(n):
+        best = max(range(r, len(m)), key=lambda i: abs(m[i][c]), default=None)
+        if best is None or abs(m[best][c]) < 1e-9:
+            continue
+        m[r], m[best] = m[best], m[r]
+        p = m[r][c]
+        m[r] = [x / p for x in m[r]]
+        for i in range(len(m)):
+            if i != r and abs(m[i][c]) > 0:
+                f = m[i][c]
+                m[i] = [x - f * y for x, y in zip(m[i], m[r])]
+        piv.append(c)
+        r += 1
+        if r == len(m):
+            break
+    free = [c for c in range(n) if c not in piv]
+    if len(free) != 1:
+        return len(free), None
+    v = [0.0] * n
+    v[free[0]] = 1.0
+    for i, c in enumerate(piv):
+        v[c] = -m[i][free[0]]
+    return 1, v
+
+
+def _edge_rows(nodes, edges, col, exact):
+    """cross(pos_b - pos_a, dir) = 0 for each bounded edge, in the free
+    nodes' coordinates (the right-hand side: the fixed nodes' part)."""
+    rows = []
+    zero = F(0) if exact else 0.0
+    for e in edges:
+        if e["b"] is None:
+            continue
+        r = [zero] * len(col)
+        dx, dy = e["dir"]
+        for v, sg in ((e["b"], 1), (e["a"], -1)):
+            if (v, 0) in col:
+                r[col[(v, 0)]] += sg * dy
+                r[col[(v, 1)]] -= sg * dx
+        rows.append(r)
+    return rows
+
+
+def _family_walk(self: "Family", steps: Optional[int] = None, max_vertices: int = 20000) -> Dict[str, Any]:
+    """Regenerate 0-cells not walked from yet -- at most `steps` of them (all,
+    when None) -- and say how far it got."""
+    done = 0
+    while steps is None or done < steps:
+        todo = [k for k, v in self.verts.items() if k not in self.walked]
+        if not todo:
+            break
+        # ordinary curves first, collapsed cycles (births) after
+        todo.sort(key=lambda k: self.verts[k]["kind"] == "collapse")
+        k = todo[0]
+        self.walked.add(k)
+        if len(self.verts) > max_vertices:
+            raise BridgeError("the family is too large to walk")
+        self._regenerate(k)
+        done += 1
+    pending = sum(1 for k in self.verts if k not in self.walked)
+    return {"walked": len(self.walked), "pending": pending, "cells": len(self.cells),
+            "vertices": len(self.verts), "done": pending == 0}
+
+
+def _family_regenerate(self: "Family", key: str) -> None:
+    D = self.exact.get(key)
+    if D is None:
+        return
+    nodes, edges, L = D["nodes"], D["edges"], D["L"]
+    flat, genus_at = D["flat"], D["genus_at"]
+    lab, fixed = L["labels"], L["fixed"]
+    node_list = list(nodes.values())
+    idx = {nd["id"]: k for k, nd in enumerate(node_list)}
+    inc: Dict[str, List[Tuple[int, Vec]]] = {nd["id"]: [] for nd in node_list}
+    for j, e in enumerate(edges):
+        inc[e["a"]].append((j, e["dir"]))
+        if e["b"] is not None:
+            inc[e["b"]].append((j, _neg(e["dir"])))
+    if any(genus_at.values()):
+        # a cycle growing out of the vertex of genus 1: a polygon, or a bridge
+        # (the vertex splitting along a conjugate edge)
+        D2 = {"nodes": nodes, "edges": edges, "L": L, "flat": None, "genus_at": {}}
+        for v, items in inc.items():
+            if genus_at.get(v):
+                self._births(D2, v, items)
+                self._splits_at(D2, v, items)
+        return
+    for v, items in inc.items():
+        self._splits_at(D, v, items)
+    if flat:
+        # the flat cycle opens: its two strands part at one end of the chain
+        U = _unflatten(D)
+        if U is not None:
+            D2, ends_ = U
+            inc2: Dict[str, List[Tuple[int, Vec]]] = {nd: [] for nd in D2["nodes"]}
+            for j, e in enumerate(D2["edges"]):
+                inc2[e["a"]].append((j, e["dir"]))
+                if e["b"] is not None:
+                    inc2[e["b"]].append((j, _neg(e["dir"])))
+            # a thin quadrilateral: at each end exactly one strand moves off
+            X, Y = ends_
+            optX = list(_split_options(D2, X, inc2[X], parting=D2["strands"]))
+            optY = list(_split_options(D2, Y, inc2[Y], parting=D2["strands"]))
+            for mX, dX in optX:
+                for mY, dY in optY:
+                    if _cross(dX, dY) == 0:
+                        continue
+                    self._try_splits(D2, [(X, mX, dX), (Y, mY, dY)])
+
+
+def _unflatten(D):
+    """D's flat chain written as its two parallel strands (strand i through
+    the thin points put on it), as a curve of genus 1 with no flat edge; and
+    the chain's two end nodes."""
+    nodes, edges, L, flat = D["nodes"], D["edges"], D["L"], D["flat"]
+    chain = set(flat["edges"])
+    adj: Dict[str, List[int]] = {}
+    for j in chain:
+        for x in (edges[j]["a"], edges[j]["b"]):
+            adj.setdefault(x, []).append(j)
+    ends_ = [x for x, js in adj.items() if len(js) == 1]
+    if len(ends_) != 2 or any(x is None for x in ends_):
+        return None
+    # the chain's nodes in order from ends_[0]
+    order, prev, v = [ends_[0]], None, ends_[0]
+    while v != ends_[1]:
+        j = next(j for j in adj[v] if j != prev)
+        e = edges[j]
+        v = e["b"] if e["a"] == v else e["a"]
+        order.append(v)
+        prev = j
+    j0 = next(iter(chain))
+    w = _gcd(edges[j0]["dir"])
+    prim = (edges[j0]["dir"][0] // w, edges[j0]["dir"][1] // w)
+    A, B = nodes[order[0]]["pos"], nodes[order[-1]]["pos"]
+    if (B[0] - A[0]) * prim[0] + (B[2] - A[2]) * prim[1] < 0:
+        prim = _neg(prim)
+    lab = L["labels"]
+    new_edges, new_lab = [], []
+    for j, e in enumerate(edges):
+        if j not in chain:
+            new_edges.append(e)
+            new_lab.append(lab[j])
+    for strand, ws in ((1, flat["weights"][0]), (2, flat["weights"][1])):
+        path = [order[0]] + [x for x in order[1:-1] if flat["strand"].get(nodes[x]["point"]) == strand] + [order[-1]]
+        for a, b in zip(path, path[1:]):
+            new_edges.append({"a": a, "b": b, "dir": (ws * prim[0], ws * prim[1])})
+            new_lab.append("R")
+    L2 = dict(L, labels=new_lab)
+    strands = {j for j in range(len(new_edges)) if j >= len(edges) - len(chain)}
+    return {"nodes": nodes, "edges": new_edges, "L": L2, "flat": None, "genus_at": {}, "strands": strands}, ends_
+
+
+def _split_options(D, v, items, parting=None):
+    """Every way to pull some edge-ends at v off to a new node w (a vertex, or
+    a node where labels change), as (moved edges, direction v -> w); with
+    `parting`, exactly one of those edges goes to w."""
+    k = len(items)
+    is_pt = D["nodes"][v]["point"] is not None
+    for mask in range(1, 1 << k):
+        if not is_pt and mask & 1:
+            continue                        # unordered: the first item stays at v
+        move = [items[i] for i in range(k) if mask >> i & 1]
+        keep = [items[i] for i in range(k) if not mask >> i & 1]
+        if not keep and not is_pt:
+            continue
+        if len(move) == k and is_pt:
+            continue
+        d = (sum(x[1][0] for x in move), sum(x[1][1] for x in move))
+        if d == (0, 0):
+            continue
+        if len(move) == 1 and _cross(d, move[0][1]) != 0:
+            continue
+        if len(keep) == 1 and not is_pt and _cross(d, keep[0][1]) != 0:
+            continue
+        if len(move) == 1 and len(keep) + is_pt < 2 and not is_pt:
+            continue
+        if parting is not None and sum(1 for j, _ in move if j in parting) != 1:
+            continue
+        yield [j for j, _ in move], d
+
+
+def _family_splits_at(self: "Family", D, v, items) -> None:
+    for moved, d in _split_options(D, v, items):
+        self._try_split(D, v, moved, d)
+
+
+def _family_try_split(self: "Family", D, v, moved: List[int], d: Vec) -> None:
+    """T: D with the edge-ends `moved` taken from v to a new node w, joined to v
+    by a new edge (direction d, from v to w). A cell when T's curves through the
+    points are a line through D, lengthening v-w."""
+    self._try_splits(D, [(v, moved, d)])
+
+
+def _family_try_splits(self: "Family", D, splits) -> None:
+    """Several splits at once (v, moved, d), each a new node and a new edge;
+    all the new edges must grow together."""
+    nodes, edges = D["nodes"], D["edges"]
+    T_nodes = dict(nodes)
+    T_edges = [dict(e) for e in edges]
+    new, parts = set(), {}
+    for v, moved, d in splits:
+        w = "w" + str(len(T_nodes))
+        while w in T_nodes:
+            w += "'"
+        T_nodes[w] = {"id": w, "pos": nodes[v]["pos"], "point": None}
+        for j in moved:
+            e = T_edges[j]
+            if e["a"] == v and e["b"] != v:
+                e["a"] = w
+            elif e["b"] == v:
+                e["b"] = w
+            else:
+                e["a"] = w
+        T_edges.append({"a": v, "b": w, "dir": d})
+        new.add(len(T_edges) - 1)
+        parts[v] = (v, w)
+    self._try_cell(D, T_nodes, T_edges, new, parts)
+
+
+def _family_try_cell(self: "Family", D, T_nodes, T_edges, new_edges: set, split: Dict[str, tuple]) -> None:
+    """Common to splits and births: the kernel, the direction, the labels."""
+    free = [k for k, nd in T_nodes.items() if nd["point"] is None]
+    col = {}
+    for k in free:
+        col[(k, 0)] = len(col)
+        col[(k, 1)] = len(col)
+    rows = _edge_rows(T_nodes, T_edges, col, exact=False)
+    dim, vec = _kernel_float(len(col), [[float(x) for x in r] for r in rows])
+    if dim != 1:
+        return
+    # exact kernel, and its sign: the new edges grow
+    kern = moduli_nullspace(_edge_rows(T_nodes, T_edges, col, exact=True), len(col))
+    if len(kern) != 1:
+        return
+    kv = kern[0]
+    vel = {k: (kv[col[(k, 0)]], kv[col[(k, 1)]]) for k in free}
+
+    def dlen(e):
+        va = vel.get(e["a"], (F(0), F(0)))
+        vb = vel.get(e["b"], (F(0), F(0)))
+        dx, dy = e["dir"]
+        return ((vb[0] - va[0]) * dx + (vb[1] - va[1]) * dy) / (dx * dx + dy * dy)
+    signs = {dlen(T_edges[j]) for j in new_edges}
+    if any(x == 0 for x in signs) or (min(signs) < 0 < max(signs)):
+        return
+    if max(signs) < 0:
+        kv = [-x for x in kv]
+        vel = {k: (-a, -b) for k, (a, b) in vel.items()}
+    nodes_aff = {}
+    for k, nd in T_nodes.items():
+        P = nd["pos"]
+        a, b = vel.get(k, (F(0), F(0)))
+        nodes_aff[k] = {"id": k, "pos": (P[0], a, P[2], b), "point": nd["point"]}
+    hi = None
+    for j, e in enumerate(T_edges):
+        if e["b"] is None or j in new_edges:
+            continue
+        c0, c1 = Family._length(nodes_aff, e)
+        if c0 <= 0:
+            return
+        if c1 < 0:
+            hi = -c0 / c1 if hi is None else min(hi, -c0 / c1)
+    g = {"nodes": nodes_aff, "edges": T_edges, "lo": F(0), "hi": hi, "floating": True}
+    # labels: D's on its edges and nodes, any on what is new
+    lab, fixed = D["L"]["labels"], D["L"]["fixed"]
+    d_idx = {nd["id"]: k for k, nd in enumerate(D["nodes"].values())}
+    old_edges = [j for j in range(len(T_edges)) if j not in new_edges]
+    t_list = list(nodes_aff.values())
+    for LT in self.label(t_list, T_edges):
+        if any(LT["labels"][j] != lab[j] for j in old_edges if j < len(lab)):
+            continue
+        ok = True
+        for k, nd in enumerate(t_list):
+            nid = nd["id"]
+            if nid in split:
+                continue
+            if nid in d_idx and LT["fixed"][k] != fixed[d_idx[nid]]:
+                ok = False
+                break
+        if not ok:
+            continue
+        tk = {nd["id"]: k for k, nd in enumerate(t_list)}
+        for orig, parts in split.items():
+            f_any = any(LT["fixed"][tk[p]] for p in parts if p in tk)
+            if f_any != fixed[d_idx[orig]]:
+                ok = False
+        if not ok:
+            continue
+        flat = D["flat"]
+        if flat:
+            if LT["genus"] == 0:
+                self._add_cell(self.cells, self.verts, g, LT, {"edges": flat["edges"], "weights": flat["weights"],
+                                                            "strand": flat["strand"]})
+        elif LT["genus"] == 1:
+            self._add_cell(self.cells, self.verts, g, LT, None)
+
+
+def _family_births(self: "Family", D, v, items) -> None:
+    """A cycle growing out of a vertex of genus 1: the vertex becomes a
+    polygon, one corner per edge-end, in each cyclic order and with each
+    circulation (the direction of the first side) that keeps every side a
+    direction; or (two edge-ends groups) two parallel edges (a flat cycle)."""
+    from itertools import permutations
+    k = len(items)
+    if k < 2 or k > 6:
+        return
+    nodes, edges = D["nodes"], D["edges"]
+    pt = nodes[v]["point"]
+    slots = list(items)
+    # where the point goes: with one of the edge-ends, or a corner of its own
+    # (the point on a side of the polygon)
+    places = [None]
+    if pt is not None:
+        places = list(range(k)) + [k]
+        slots.append((-1, (0, 0)))
+    first = slots[0]
+    for place in places:
+        use = slots if place == k else slots[:k]
+        n = len(use)
+        for perm in permutations(use[1:]):
+            order = [first] + list(perm)
+            if n > 2 and _key_order(order[1]) > _key_order(order[-1]):
+                continue                            # a cycle read backwards is the same
+            # corner i takes slot i; side i runs from corner i to corner i+1 with
+            # direction c_i = c_0 - (the edge-ends' directions at corners 1..i)
+            for c0 in sorted(self.dirs):
+                sides = []
+                c = c0
+                for i in range(n):
+                    sides.append(c)
+                    if i + 1 < n:
+                        c = _add(c, _neg(order[i + 1][1]))
+                if any(x == (0, 0) for x in sides):
+                    continue
+                if _add(_add(sides[-1], order[0][1]), _neg(sides[0])) != (0, 0):
+                    continue
+                corners = [f"c{i}_{v}" for i in range(n)]
+                if place is None:
+                    pc = None
+                elif place == k:
+                    pc = next(i for i, x in enumerate(order) if x[0] == -1)
+                else:
+                    pc = next(i for i, x in enumerate(order) if x[0] == items[place][0])
+                T_nodes = {kk: nd for kk, nd in nodes.items() if kk != v}
+                for i, cn in enumerate(corners):
+                    T_nodes[cn] = {"id": cn, "pos": nodes[v]["pos"], "point": pt if i == pc else None}
+                T_edges = []
+                for j, e in enumerate(edges):
+                    e2 = dict(e)
+                    for i, (jj, _) in enumerate(order):
+                        if jj == j:
+                            if e2["a"] == v:
+                                e2["a"] = corners[i]
+                            elif e2["b"] == v:
+                                e2["b"] = corners[i]
+                    T_edges.append(e2)
+                new = set()
+                for i in range(n):
+                    T_edges.append({"a": corners[i], "b": corners[(i + 1) % n], "dir": sides[i]})
+                    new.add(len(T_edges) - 1)
+                self._try_cell(D, T_nodes, T_edges, new, {v: tuple(corners)})
+
+
+def _key_order(item):
+    return (item[0], item[1])
+
+
+from .moduli import _nullspace as moduli_nullspace  # noqa: E402
+
+Family.walk = _family_walk
+Family._splits_at = _family_splits_at
+Family._regenerate = _family_regenerate
+Family._try_split = _family_try_split
+Family._try_splits = _family_try_splits
+Family._try_cell = _family_try_cell
+Family._births = _family_births

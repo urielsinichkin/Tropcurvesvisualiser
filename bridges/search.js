@@ -72,7 +72,7 @@ function bridgesSearch(delta, points0, opts = {}) {
     px = qx; py = qy;
   }
   area2 = Math.abs(area2);
-  const slack = area2 - Math.max(0, nEnds - s - 2);
+  const slack = area2 - Math.max(0, nEnds - s - 2) + (opts.extraSlack || 0);
   const scale = 1 + Math.max(...points.map(p => Math.max(Math.abs(p.x), Math.abs(p.y))));
   const EPS = 1e-9 * scale;
   const stats = Object.assign(opts.stats || {}, { groups: 0, area2, slack, directions: dirs.length });
@@ -87,7 +87,27 @@ function bridgesSearch(delta, points0, opts = {}) {
         cross(a[0], a[1], b[0], b[1]) !== 0 && cross(a[0], a[1], c[0], c[1]) !== 0 &&
         cross(b[0], b[1], c[0], c[1]) !== 0;
     }
+    if (rs.length === 4) {
+      // a point at a 4-valent vertex: balanced, no two rays the same way
+      if (rs.reduce((t, r) => t + r[0], 0) || rs.reduce((t, r) => t + r[1], 0)) return false;
+      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
+        const a = rs[i], b = rs[j];
+        if (cross(a[0], a[1], b[0], b[1]) === 0 && a[0] * b[0] + a[1] * b[1] > 0) return false;
+      }
+      return true;
+    }
     return false;
+  };
+  // the weight of a point at a vertex, as the trivalent vertices it resolves
+  // into: sum (|det| - 1) + (rays - 2); for 3 rays |det| of two of them, for
+  // 4 the two triangles of its dual quadrilateral (rays in angular order)
+  const pointCost = rs => {
+    if (rs.length === 3) return Math.abs(cross(rs[0][0], rs[0][1], rs[1][0], rs[1][1]));
+    if (rs.length !== 4) return 0;
+    const o = rs.slice().sort((p, q) => Math.atan2(p[1], p[0]) - Math.atan2(q[1], q[0]));
+    const d1 = Math.abs(cross(o[0][0], o[0][1], o[1][0], o[1][1]));
+    const d2 = Math.abs(cross(o[0][0] + o[1][0], o[0][1] + o[1][1], o[2][0], o[2][1]));
+    return d1 + d2;
   };
 
   // do these quotient ends make up the degree? Each is a real end (one
@@ -410,6 +430,37 @@ function bridgesSearch(delta, points0, opts = {}) {
             if (sub === 0) break;
           }
         }
+        // 3b. a point on four rays: three complete pieces below it
+        if (!(m & 1) && exmax >= 2) {
+          for (let q = 1; q < n; q++) {
+            const bit = 1 << q;
+            if (!(m & bit) || split === q || (split !== null && q === n0)) continue;
+            const rest = m ^ bit;
+            for (let A = rest; ; A = (A - 1) & rest) {
+              const R2 = rest ^ A;
+              for (let B = R2; ; B = (B - 1) & R2) {
+                const C = R2 ^ B;
+                for (const g1 of complete(A | bit, q)) for (const g2 of complete(B | bit, q)) {
+                  if (!(A < B || (A === B && K(g1.odx, g1.ody) < K(g2.odx, g2.ody)))) continue;
+                  if (g1.cost + g2.cost + 2 > budget) continue;
+                  for (const g3 of complete(C | bit, q)) {
+                    if (!(B < C || (B === C && K(g2.odx, g2.ody) < K(g3.odx, g3.ody)))) continue;
+                    if ([g1, g2, g3].filter(g => g.fl).length > 1) continue;
+                    const ux = -(g1.odx + g2.odx + g3.odx), uy = -(g1.ody + g2.ody + g3.ody);
+                    if (!dirSet.has(K(ux, uy))) continue;
+                    const rs = [[ux, uy], [g1.odx, g1.ody], [g2.odx, g2.ody], [g3.odx, g3.ody]];
+                    if (!valid(rs)) continue;
+                    const pc = pointCost(rs);
+                    const cost = g1.cost + g2.cost + g3.cost + pc, ex = g1.ex + g2.ex + g3.ex + 2;
+                    if (cost <= budget && ex <= exmax) addQ(q, ux, uy, m, { k: "nu4", g1, g2, g3, pc }, cost, ex, flOf(g1, g2, g3));
+                  }
+                }
+                if (B === 0) break;
+              }
+              if (A === 0) break;
+            }
+          }
+        }
         // 4. those, as closed leaves: a rigid ray, even with a floating part below
         for (const e of Q.values()) {
           if (e.mask !== m) continue;
@@ -487,6 +538,16 @@ function bridgesSearch(delta, points0, opts = {}) {
             if (o.e + x > exmax || o.k + kk > budget) continue;
             r.push({ p: o.p.concat([o.t]), c: o.c.concat([[e.q, [[e.ux, e.uy], [alt.g.odx, alt.g.ody]]]]), s: o.s, k: o.k + kk, e: o.e + x });
           }
+        } else if (alt.k === "nu4") {
+          for (const a of expG(alt.g1)) for (const b of expG(alt.g2)) for (const c of expG(alt.g3)) {
+            const k = a.k + b.k + c.k + alt.pc, x = a.e + b.e + c.e + 2;
+            if (k > budget || x > exmax) continue;
+            r.push({ p: a.p.concat(b.p, c.p, [a.t, b.t, c.t]),
+                     c: a.c.concat(b.c, c.c, [[e.q, [[e.ux, e.uy], [alt.g1.odx, alt.g1.ody], [alt.g2.odx, alt.g2.ody],
+                                                    [alt.g3.odx, alt.g3.ody]]]]),
+                     s: a.s.concat(b.s, c.s), k, e: x });
+            more();
+          }
         } else {
           for (const a of expG(alt.g1)) for (const b of expG(alt.g2)) {
             const k = a.k + b.k + alt.det, x = a.e + b.e + 1;
@@ -547,6 +608,19 @@ function bridgesSearch(delta, points0, opts = {}) {
               if (!lt(B2, g2, C, g3) || !fls([g1, g2, g3])) continue;
               if (valid([[g1.odx, g1.ody], [g2.odx, g2.ody], [g3.odx, g3.ody]])) roots.push([g1, g2, g3]);
             }
+            // four rays (a point at a 4-valent vertex), the fourth forced
+            if (exmax < 2) continue;
+            for (let C2 = C; ; C2 = (C2 - 1) & C) {
+              const D2 = C ^ C2;
+              for (const g3 of down.get(C2 | 1) || []) {
+                if (!lt(B2, g2, C2, g3)) continue;
+                for (const g4 of withDir(D2 | 1, -(g1.odx + g2.odx + g3.odx), -(g1.ody + g2.ody + g3.ody))) {
+                  if (!lt(C2, g3, D2, g4) || !fls([g1, g2, g3, g4])) continue;
+                  if (valid([[g1.odx, g1.ody], [g2.odx, g2.ody], [g3.odx, g3.ody], [g4.odx, g4.ody]])) roots.push([g1, g2, g3, g4]);
+                }
+              }
+              if (C2 === 0) break;
+            }
           }
           if (B2 === 0) break;
         }
@@ -556,7 +630,7 @@ function bridgesSearch(delta, points0, opts = {}) {
     for (const gs of roots) {
       const rays0 = gs.map(g => [g.odx, g.ody]);
       const e0 = split === 0 ? gs.length - 1 : gs.length - 2;
-      const k0 = e0 ? Math.abs(cross(rays0[0][0], rays0[0][1], rays0[1][0], rays0[1][1])) : 0;
+      const k0 = split === 0 ? (e0 ? Math.abs(cross(rays0[0][0], rays0[0][1], rays0[1][0], rays0[1][1])) : 0) : pointCost(rays0);
       let combos = [{ p: [], c: [], s: [], k: k0, e: e0 }];
       for (const g of gs) {
         const nxt = [];
