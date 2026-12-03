@@ -386,9 +386,9 @@ const HELP = {
         <li><b>Degree</b> — projective plane (degree d), P¹ × P¹ (bidegree a, b), or a custom list of ends like <code>(-1,0)*3, (0,-1)*3, (1,1)*3</code>. The picture is the Newton polygon.</li>
         <li><b>fat points s</b> — then |Δ| − 2s − 1 thin points are needed (the line under the form counts them).</li>
         <li>Drag a point to move it (mouse, finger, Pencil); <b>Random points</b>, <b>Fit view</b>; <b>Coordinates</b> to type exact values.</li>
-        <li><b>cycles through the points</b> — the slow part of the search; without it the family may be incomplete.</li>
+        <li><b>cycles through the points</b> — also find the rigid curves whose cycle passes through a point (more starting curves for the walk); without it parts of the family may be missed.</li>
         <li><b>search after each move</b> — search again when a point is let go.</li>
-        <li><b>Find the family</b> — search (conics at once; cubics from 15 s with four fat points to several minutes with few); <b>Stop</b> keeps what was found.</li>
+        <li><b>Find the family</b> — finds the rigid curves, then follows the families out of them (conics at once, cubics 8 to 20 s); <b>Stop</b> keeps what was found.</li>
       </ul>`,
   },
   bridgesResults: {
@@ -396,7 +396,7 @@ const HELP = {
     anchor: "bridges-results",
     html: `<ul>
         <li>An <b>edge</b>: curves of one type moving with one parameter — red: the cycle is a bridge; blue: real; teal: flat.</li>
-        <li>A <b>dot</b>: a curve where cells end or meet (an edge shrunk to 0, a point on a vertex). A <b>square</b>: the cycle shrunk to a point — the family ends. <b>∞</b> (dashed): it goes off to infinity. A dot on one edge: the family turns back.</li>
+        <li>A <b>dot</b>: a curve where cells end or meet (an edge shrunk to 0, a point on a vertex, a node where a real end becomes a conjugate pair reaching the end's vertex). A <b>square</b>: the cycle shrunk to a point — the family ends. <b>∞</b> (dashed): it goes off to infinity. A dot on one edge: the family turns back. A dot on no edge: a curve the conjugation holds still.</li>
         <li>The line above counts them, and the loops; several components are listed. Click an edge or a dot to see its curve. <b>Copy</b> — a PNG.</li>
       </ul>`,
   },

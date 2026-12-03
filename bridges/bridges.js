@@ -332,7 +332,7 @@ function bbMakeWorker() {
 self.onmessage = e => {
   const m = e.data;
   try {
-    const out = bridgesSearch(m.delta, m.points, { runs: m.runs, family: true, timeLimit: m.timeLimit });
+    const out = bridgesSearch(m.delta, m.points, { runs: m.runs, timeLimit: m.timeLimit });
     self.postMessage({ id: m.id, ok: true, flows: out.flows, stats: out.stats });
   } catch (err) {
     self.postMessage({ id: m.id, ok: false, error: String((err && err.message) || err) });
@@ -366,7 +366,7 @@ function bbFind() {
     bbShowResults();
     const step = k => {
       if (job !== bbJob) return;
-      if (k >= runs.length) { bbFinish(); return; }
+      if (k >= runs.length) { bbWalk(job); return; }
       const msg = { id: job, delta, points, runs: [runs[k]], timeLimit: 600000 };
       const after = data => {
         if (job !== bbJob) return;
@@ -383,7 +383,7 @@ function bbFind() {
         setTimeout(() => {
           let data;
           try {
-            const out = bridgesSearch(delta, points, { runs: msg.runs, family: true, timeLimit: msg.timeLimit });
+            const out = bridgesSearch(delta, points, { runs: msg.runs, timeLimit: msg.timeLimit });
             data = { id: job, ok: true, flows: out.flows, stats: out.stats };
           } catch (err) { data = { id: job, ok: false, error: String(err.message || err) }; }
           after(data);
@@ -403,9 +403,27 @@ function bbTake(data, k) {
   fresh.forEach(f => R.flowKeys.add(f.key));
   if (fresh.length) R.summary = api("bridges_family_add", fresh);
   R.ms = performance.now() - R.t0;
-  // the picture after the tree run and at the end; a count in between
-  if (k === 0) { R.cx = api("bridges_family"); bbShowResults(); }
   bbStatus();
+}
+
+// From the rigid curves found, walk on: every way each curve regenerates, a
+// few curves a call, so the page stays responsive and shows how far it is.
+function bbWalk(job) {
+  const R = BB.res;
+  if (!R || job !== bbJob) return;
+  R.walking = true;
+  const tick = () => {
+    if (job !== bbJob || !BB.res) return;
+    let st;
+    try { st = api("bridges_family_walk", 15); }
+    catch (e) { R.error = String(e.message || e); bbFinish(); return; }
+    R.walk = st;
+    R.summary = Object.assign({}, R.summary, { cells: st.cells, vertices: st.vertices });
+    R.ms = performance.now() - R.t0;
+    bbStatus();
+    if (st.done) bbFinish(); else setTimeout(tick, 0);
+  };
+  setTimeout(tick, 0);
 }
 
 function bbFinish() {
@@ -448,9 +466,12 @@ function bbStatus() {
   const S = R.summary || { cells: 0, vertices: 0 };
   const found = `${S.cells} famil${S.cells === 1 ? "y" : "ies"} (1-cells), ${S.vertices} special curve${S.vertices === 1 ? "" : "s"} (0-cells)`;
   let text;
-  if (!R.done) {
-    text = R.runs === 0 ? "Searching…" :
-      `Searching… ${found} so far (${sec}; cycles through the points: ${R.runs - 1} of ${R.of - 1} points done)`;
+  if (!R.done && R.walking) {
+    const w = R.walk || { walked: 0, pending: 0 };
+    text = `Following the families… ${found} so far (${sec}; ${w.walked} curves regenerated, ${w.pending} to go)`;
+  } else if (!R.done) {
+    text = R.runs === 0 ? "Finding the rigid curves…" :
+      `Finding the rigid curves… (${sec}; cycles through the points: ${R.runs - 1} of ${R.of - 1} points done)`;
   } else if (R.error) {
     text = (R.error === "stopped" ? "Stopped" : "Not finished: " + R.error) + ` — ${found} found (${sec}). The picture may be incomplete.`;
   } else {

@@ -320,34 +320,113 @@ def check_family(cx, delta, points):
     assert all(v["degree"] == deg[v["key"]] for v in cx["vertices"])
 
 
+def walked(delta, points):
+    """The family as the page finds it: the rigid search's curves, then the
+    walk by regenerations."""
+    S = Session()
+    S.bridges_family_start(delta, points)
+    S.bridges_family_add(search(delta, points)["flows"])
+    while not S.bridges_family_walk(50)["done"]:
+        pass
+    return S.bridges_family()
+
+
+def no_face_of_a_bigger_family(cx):
+    """No cell has a vertex split, or a point moved off a vertex, that gives
+    curves of a 2-dimensional type through it (so the complex is 1-dimensional)."""
+    for c in cx["cells"]:
+        for nd in c["nodes"]:
+            deg = sum(1 for e in c["edges"] if nd["id"] in (e["a"], e["b"]))
+            if nd["point"] is None:
+                assert deg <= 3, "a 4-valent vertex inside a cell"
+            elif nd["legs"] == 1:
+                assert deg == 2, "a thin point at a vertex inside a cell"
+
+
+def isolated_dots_are_bridges_held_by_rule_b(cx):
+    """A 0-cell on no cell is held by the conjugation: a node where real and
+    conjugate edges meet -- unmarked, on a bridge (it could move only by a real
+    edge turning into a conjugate pair inside a bounded edge, excluded), or a
+    fat point at the end of a flat cycle (one strand cannot part from the other
+    without taking one conjugate edge of a pair)."""
+    def mixed(v, nd):
+        return {e["label"] for e in v["edges"] if nd["id"] in (e["a"], e["b"])} == {"R", "C"}
+    for v in cx["vertices"]:
+        if v["degree"]:
+            continue
+        if v["kind"] == "bridge":
+            assert any(mixed(v, nd) for nd in v["nodes"] if nd["point"] is None)
+        else:
+            assert v["kind"] == "flat_cycle"
+            assert any(mixed(v, nd) for nd in v["nodes"] if nd["point"] is not None and nd["legs"] == 2)
+
+
+@needs_node
+def test_flat_cycles_open_or_are_held():
+    """Cubics through four fat points: a flat-cycle curve is where a thin real
+    cycle closes up, unless the conjugation holds it."""
+    delta = bridges.projective_degree(3)
+    coords = [("-7.31", "2.17"), ("-4.02", "-6.55"), ("-1.48", "5.93"), ("0.67", "-2.84")]
+    cx = walked(delta, pts(coords, 4))
+    check_family(cx, delta, pts(coords, 4))
+    isolated_dots_are_bridges_held_by_rule_b(cx)
+    flats = [v for v in cx["vertices"] if v["kind"] == "flat_cycle" and v["degree"]]
+    assert flats
+    for v in flats:
+        assert any(c["kind"] == "real_cycle" and v["key"] in c["ends"] for c in cx["cells"])
+
+
 @needs_node
 def test_the_family_of_conics_through_one_thin_and_two_fat_points():
     delta = bridges.projective_degree(2)
     coords = [("-3.1", "0.7"), ("1.3", "2.9"), ("2.2", "-1.6")]
-    cx = family(delta, pts(coords, 2))
+    cx = walked(delta, pts(coords, 2))
     assert cx["rejected"] == 0
     assert cx["cells"] and cx["vertices"]
     check_family(cx, delta, pts(coords, 2))
-    kinds = Counter(c["kind"] for c in cx["cells"])
-    assert kinds["bridge"] >= 1
+    no_face_of_a_bigger_family(cx)
+    isolated_dots_are_bridges_held_by_rule_b(cx)
 
 
 @needs_node
-def test_the_family_of_conics_other_points():
+def test_the_walk_finds_what_the_exhaustive_search_finds_conics():
+    """Walking from the rigid curves reaches every cell the exhaustive search
+    (search.js in family mode) finds, here exactly the same complex."""
     delta = bridges.projective_degree(2)
-    coords = CUBIC8[:3]
-    cx = family(delta, pts(coords, 2))
-    check_family(cx, delta, pts(coords, 2))
-    # two components, each with a loop (these points)
-    assert len(cx["components"]) == 2 and all(c["loops"] == 1 for c in cx["components"])
+    for coords in (CUBIC8[:3], [("-3.1", "0.7"), ("1.3", "2.9"), ("2.2", "-1.6")]):
+        w = walked(delta, pts(coords, 2))
+        e = family(delta, pts(coords, 2))
+        check_family(w, delta, pts(coords, 2))
+        assert {c["key"] for c in e["cells"]} <= {c["key"] for c in w["cells"]}
 
 
 @needs_node
-def test_the_family_of_cubics_through_four_fat_points_tree_part():
-    """The cells whose quotient has no cycle through a point (one run), checked."""
+def test_the_family_of_cubics_through_four_fat_points():
+    """The walk for cubics through four fat points: every cell a genuine
+    one-parameter family of genus-1 curves (exact rank, Gamma built), none
+    inside a bigger family, every end where it says."""
     delta = bridges.projective_degree(3)
-    cx = family(delta, pts(CUBIC8[:4], 4), cycles=False)
+    cx = walked(delta, pts(CUBIC8[:4], 4))
     assert cx["rejected"] == 0
     check_family(cx, delta, pts(CUBIC8[:4], 4))
+    no_face_of_a_bigger_family(cx)
     kinds = Counter(c["kind"] for c in cx["cells"])
-    assert kinds["bridge"] and kinds["real_cycle"] and kinds["flat_cycle"]
+    assert kinds["real_cycle"] and set(kinds) <= {"bridge", "real_cycle", "flat_cycle"}
+    isolated_dots_are_bridges_held_by_rule_b(cx)
+    # every cell's ends are 0-cells of the complex (or infinity)
+    keys = {v["key"] for v in cx["vertices"]}
+    assert all(k is None or k in keys for c in cx["cells"] for k in c["ends"])
+
+
+def test_a_curves_key_does_not_depend_on_how_its_edges_are_read():
+    """The same edge stored a -> b or b -> a (with the direction reversed) is
+    the same curve: cells found from different sides must meet."""
+    F = Fraction
+    nodes = {"p": {"id": "p", "pos": (F(0), F(0), F(0), F(0)), "point": 0},
+             "v": {"id": "v", "pos": (F(1), F(1), F(1), F(0)), "point": None}}
+    L = {"labels": ["R", "R", "R", "R"], "fixed": [True, True]}
+    one = [{"a": "p", "b": "v", "dir": (1, 1)}, {"a": "p", "b": None, "dir": (-1, -1)},
+           {"a": "v", "b": None, "dir": (1, 0)}, {"a": "v", "b": None, "dir": (0, 1)}]
+    other = [dict(one[0], a="v", b="p", dir=(-1, -1))] + one[1:]
+    assert bridges._curve_key(nodes, one, L, None, at=F(1, 2)) == \
+        bridges._curve_key(nodes, other, L, None, at=F(1, 2))

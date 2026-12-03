@@ -1024,13 +1024,16 @@ they end, and how they meet. Everything shown is computed exactly.</p>
       <span class="btn">Random points</span> places them afresh. <strong>Coordinates</strong> lists them for typing
       exact values (decimals or fractions such as <code>7/3</code>). Once the family is found, the chosen curve is
       drawn faintly behind the points.</li>
-  <li><strong>cycles through the points</strong>: also search the curves whose cycle passes through a point. This
-      is the slow part; without it the family is incomplete (the page says so).</li>
+  <li><strong>cycles through the points</strong>: also find the rigid curves whose cycle passes through a point.
+      They are starting curves for the walk (below); without them parts of the family may be missed (the page
+      says so).</li>
   <li><strong>search after each move</strong>: search again whenever a point is let go.</li>
-  <li><span class="btn">Find the family</span> searches; the line beside it counts what is found and how far the
-      search is, and <span class="btn">Stop</span> ends it (what was found stays, marked incomplete). Times (a
-      desktop computer): conics at once; cubics about 15 s with four fat points, 1½ minutes with three, and 4 to 8
-      minutes with two, one or none; quartics only with many fat points.</li>
+  <li><span class="btn">Find the family</span> first finds the <em>rigid</em> curves through the points (finitely
+      many: the curves with one more vertex or one more condition than a curve of the family), then follows the
+      family out of each of them, cell by cell; the line beside it says how far it is, and
+      <span class="btn">Stop</span> ends it (what was found stays, marked incomplete). Times (a desktop computer):
+      conics at once; cubics about 8 s with four fat points and 10 to 20 s with fewer (most of it finding the
+      rigid curves; the walk takes a few seconds); quartics only with many fat points.</li>
 </ul>
 
 <h3 id="bridges-results">20.2 The family</h3>
@@ -1041,13 +1044,17 @@ they end, and how they meet. Everything shown is computed exactly.</p>
       broccoli part with a stem and one floret), blue where it is <strong>real</strong> (a cycle of the quotient
       Γ/σ), teal where it is <strong>flat</strong> (two parallel real edges with the same ends);</li>
   <li>a <strong>dot</strong> is a curve where cells end and meet: an edge has shrunk to length 0 (a vertex of
-      higher valence), a point has reached a vertex, or a real edge turns into a conjugate pair right at a vertex;
-      the dot's colour is the kind of its cycle;</li>
+      higher valence), a point has reached a vertex, or the node where a real end turns into a conjugate pair of
+      ends has slid back to the end's vertex; the dot's colour is the kind of its cycle;</li>
   <li>a <strong>square</strong> is where the cycle has shrunk to a point: the curve has a vertex of genus 1 and
       the family ends there;</li>
   <li>a dashed edge to <strong>∞</strong> goes off to infinity (an edge grows without bound);</li>
   <li>a dot on a single edge is where the family <strong>turns back</strong> (for instance two identical ends at a
-      vertex: going on is going back).</li>
+      vertex: going on is going back);</li>
+  <li>a dot on <strong>no edge</strong> is a curve that cannot move: the conjugation holds it. Either a bridge with
+      a vertex where real and conjugate edges meet (it could move only if a real edge turned into a conjugate pair
+      inside a bounded edge, which is not allowed), or a flat cycle ending at a fat point where the doubled edge goes
+      on as a conjugate pair (one strand cannot part from the other without taking one edge of the pair).</li>
 </ul>
 <p>The line above the graph counts the cells, the dots, the ends at infinity, the squares, the turning points and
 the independent loops; with several components, each is listed (a click shows its first cell). The graph zooms like
@@ -1084,17 +1091,34 @@ is one end 2<i>v</i>. Lifting the quotient back,</p>
 <p style="text-align:center">b₁(Γ) = b₁(Γ/σ) + Σ over conjugate parts (|A| − 1),</p>
 <p>where A is the set of fixed points a conjugate part is attached at. So the cycle is a bridge (one conjugate part
 attached twice), real (in the quotient), or flat (a real edge of weight ≥ 2 split in two parallel ones).</p>
-<p>Cut the quotient at the marked points: each piece is a tree of rays merging from the points, and contributes
-(its ends − 1 + its genus) to the dimension. So a curve of a cell has one free parameter from exactly one of:
-a piece with <strong>two ends</strong> (an end attached at a point sliding along a ray), a piece with a
-<strong>cycle that breathes</strong> (a ray splitting at a sliding point, the branches meeting again), or a node of
-Γ/σ inside an edge of the image — where a real edge becomes a conjugate pair — <strong>sliding</strong> along it.
-The page searches all of them (in the browser, in a background worker, pruned by the area of the Newton polygon:
-the image's vertices are dual to disjoint cells), and each proposal is rebuilt exactly in Python, its positions
-affine in the parameter, its interval exact; each end of a cell is the curve with the edges of length 0 contracted.
-The solutions of one type are convex, so a type is one cell. The tests check every cell is exactly one-dimensional
-and every dot zero-dimensional (by the rank of the type's equations), and every curve of genus 1 (Γ built
-explicitly); with no fat points the rational cubics through 8 points still count 12.</p>
+<p>Where a real edge becomes a conjugate pair Γ/σ has a node of valence 2. Such a node is allowed only at a
+marked point or along an <strong>end</strong> (a real end of even direction going on as a conjugate pair of ends);
+every bounded edge is wholly real or wholly a conjugate pair.</p>
+<p>Cut the quotient at the marked points: each piece contributes (its ends − 1 + its genus) to the dimension, and a
+node sliding along an end adds 1. So a curve of a cell has one free parameter: a piece with <strong>two
+ends</strong> (an end sliding along a ray), a piece with a <strong>cycle that breathes</strong> (pieces can be
+closed polygons too, with no end at all), or a node <strong>sliding</strong> along an end.</p>
+<p>The page works in two steps.</p>
+<ol>
+  <li><strong>The rigid curves</strong> (in the browser, in a background worker): each piece of a rigid curve is a
+      tree of rays merging from the points, so a dynamic programme over sets of points finds them, pruned by the
+      area of the Newton polygon (the image's vertices are dual to disjoint cells). A point may meet four edges
+      (two crossing lines of the curve through it). These are only proposals: each is rebuilt exactly in Python
+      and labelled (which edges are real, which conjugate).</li>
+  <li><strong>The walk</strong> (in Python, exactly): from a curve where cells end — a 0-cell — every way to
+      <em>regenerate</em> it is tried: split a node in two along a new edge, or, at a vertex of genus 1, grow a
+      cycle (a polygon, the point at a corner or on a side, or a bridge). A regeneration is a cell when its
+      type's solutions through the points form a line through the 0-cell along which the new edges grow (the rank
+      of the type's equations, then the exact kernel); the cell runs until the first old edge shrinks to 0, and
+      the curve there, with the edges of length 0 contracted, is the next 0-cell. The rigid curves of genus 1, the
+      rigid genus-0 curves with a vertex of genus 1 and those with a real edge of weight ≥ 2 split in two are the
+      starting 0-cells. The walk goes on until no 0-cell is left to regenerate.</li>
+</ol>
+<p>The solutions of one type are convex, so a type is one cell. The tests check every cell is exactly
+one-dimensional (with no vertex of valence 4 and no thin point on a vertex, which would make it the side of a
+2-dimensional family), every dot is zero-dimensional (by the rank of the
+type's equations), and every curve is of genus 1 (Γ built explicitly); with no fat points the rational cubics
+through 8 points still count 12.</p>
 </section>
 
 <section class="doc" id="faq">
