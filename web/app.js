@@ -14,7 +14,7 @@ const LIBRARY_MODE = !!window.TROP_LIBRARY_MODE;
 // Bump on each deploy. Shown in the top bar, so the loaded build is verifiable
 // at a glance. (index.html revalidates this file on every load, so no ?v=
 // bump is needed for it -- only styles.css still uses a manual one.)
-const APP_VERSION = "85";
+const APP_VERSION = "86";
 // Must match the styles.css?v= in index.html (a test checks).
 const STYLES_VERSION = "65";
 
@@ -250,6 +250,12 @@ function renderColor(c) { return c || defaultColorForRender(); }
 // has neither key) keeps the behaviour it had.
 function showEdgeLabels(s) { return (s || loadSettings()).edgeLabels !== false; }
 function showMarkingLabels(s) { return (s || loadSettings()).markingLabels !== false; }
+// Even edges (weight 2, 4, ...) drawn wider, to see the parity at a glance.
+function wideEvenEdges(s) { return (s || loadSettings()).wideEven === true; }
+function edgeWidth(e, settings) {
+  const w = e.kind === "bounded" ? 3 : 2;
+  return wideEvenEdges(settings) && e.weight % 2 === 0 ? w + 4 : w;
+}
 
 // ---------------------------------------------------------------------------
 // background theme: ONE chosen color, everything else derived
@@ -1960,6 +1966,9 @@ function openSettingsDialog() {
       They are placed clear of the curve, so hiding them frees up room.</p>
     <label class="check"><input type="checkbox" id="set-edge-labels"> Edge and end names</label>
     <label class="check"><input type="checkbox" id="set-mark-labels"> Marking names</label>
+    <h3 style="margin-top:18px">Edges</h3>
+    <label class="check"><input type="checkbox" id="set-wide-even"> Draw even edges wider
+      (edges and ends of weight 2, 4, …)</label>
     <h3 style="margin-top:18px">Background</h3>
     <p class="muted" style="margin:4px 0 8px">This is the background behind the
       curve — match it to wherever you paste. The page, borders and text are
@@ -1998,6 +2007,14 @@ function openSettingsDialog() {
   };
   bindLabelToggle("set-edge-labels", "edgeLabels");
   bindLabelToggle("set-mark-labels", "markingLabels");
+  const wide = document.getElementById("set-wide-even");
+  wide.checked = wideEvenEdges();
+  wide.onchange = () => {
+    const s2 = loadSettings();
+    if (wide.checked) s2.wideEven = true; else delete s2.wideEven;
+    saveSettings(s2);
+    if (selectedId) renderSelected();
+  };
 
   // the background has its own swatches (BG_PRESETS) right below it
   const bgField = colorField(loadSettings().bgColor, (hex) => setBackground(hex),
@@ -2967,7 +2984,7 @@ function drawCurve(data, opts = {}) {
   c.edges.forEach(e => {
     const a = T(e.from), b = T(e.to);
     const col = renderColor(e.color);
-    const width = e.kind === "bounded" ? 3 : 2;
+    const width = edgeWidth(e, settings);
     const line = svgEl("line", {
       x1: a[0], y1: a[1], x2: b[0], y2: b[1],
       stroke: col, "stroke-width": width,
