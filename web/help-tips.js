@@ -104,6 +104,7 @@ const HELP = {
       <ul>
         <li><b>Default edge / end / marking color</b> — for everything without its own color; <b>Use automatic</b> follows light/dark mode.</li>
         <li><b>Labels</b> — show edge and end names, marking names. Hidden ones still appear on hover or tap.</li>
+        <li><b>Draw even edges wider</b> — edges and ends of even weight (2, 4, …) drawn thicker.</li>
         <li><b>Background</b> — the color behind the curve (pick, swatch, or <b>Use automatic</b>); the page adapts. Match it to where you paste pictures.</li>
       </ul>`,
   },

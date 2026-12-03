@@ -660,6 +660,16 @@ as before (conjugate pairs as two strands, the bridge red, cycles blue, a
 collapsed cycle a dashed ring), and the chosen one faintly behind the points.
 State under `tropcurves.bridges.v1`; Export / Open a JSON session with the family.
 
+### Wide even edges (display setting)
+
+Display settings → Edges → *Draw even edges wider* (`settings.wideEven`,
+per browser with the other display settings): `drawCurve` takes each edge's
+width from `edgeWidth(e, settings)` -- 3 for a bounded edge, 2 for an end, 4
+more when the weight is even and the setting is on. Everything that draws
+through `drawCurve` follows it (the main picture, thumbnails, PDF export, which
+reads the computed stroke width, and the moduli and polyhedron pages); label
+placement uses the same width for its obstacles.
+
 ### PDF export (main app)
 
 PDF… writes the chosen types to a PDF in the browser, with no library: a
