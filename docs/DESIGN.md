@@ -670,6 +670,37 @@ through `drawCurve` follows it (the main picture, thumbnails, PDF export, which
 reads the computed stroke width, and the moduli and polyhedron pages); label
 placement uses the same width for its obstacles.
 
+### Figures from Python (`tropcurves/figure.py`)
+
+Scripts (e.g. the research repository that uses this one as its figure tool)
+draw a type without a browser: `figure.svg(session, node_id, ...)`,
+`figure.save(..., path)` (`.svg`; `.png`/`.pdf` through the optional
+`cairosvg`, extra `[figures]`; `.tex`), `figure.tikz(...)`, and the command line
+`python3 -m tropcurves.figure workspace.json [--node ...] [--all] -o out`. A
+stable interface: other repositories call it, so names are kept if it changes.
+
+It reproduces `drawCurve` and `drawSubdivision` from the same data,
+`Session.render(node_id)`, in the light theme (`:root` of `styles.css`, copied
+into `THEME`): one 600 × 400 panel per picture (`VBW`, `VBH`, `PAD`, the same
+`fitTransform`); bounded edges 3, ends 2 (+4 for even weight with
+`wide_even`), in the edge's colour or the ink; markings as discs of radius 5 ×
+max(1, valence − 2), white-rimmed, fanned out when several share a point;
+labels (`name (wN)`) placed by the same search as `placeLabels` (the same spots,
+penalties and order), measured with Helvetica widths instead of `getBBox`;
+the subdivision with its lattice (lines `--line`, dots), cells filled as
+`SUB_FILL` (accent 16 %, marked #8e5bd8 34 %, crossings warn 28 %), each side
+in its dual edge's colour, lattice points. The curve panel is on the left, the
+subdivision 24 px to its right, the title (bold, 16) in a 34 px band above. The
+drawing is a list of items (lines, discs, dots, polygons, texts) written by
+both the SVG and the TikZ writer, so the two agree.
+
+Deterministic output: coordinates rounded to 2 decimals and written one way
+(`_num`), elements in the order of the render data, no ids or dates; a test
+checks two renderings (and one from a reloaded workspace) are identical.
+
+**A change to the app's drawing style (`drawCurve`, `drawSubdivision`,
+`placeLabels`, the light theme's colours) should be mirrored in `figure.py`.**
+
 ### PDF export (main app)
 
 PDF… writes the chosen types to a PDF in the browser, with no library: a

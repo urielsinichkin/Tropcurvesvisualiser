@@ -6,7 +6,7 @@
 const PKG_FILES = [
   "geometry.py", "curve.py", "balancing.py", "newton.py", "layout.py",
   "subdivision.py", "subdivision_import.py", "operations.py", "workspace.py",
-  "refined.py", "evaluation.py", "moduli.py", "polyhedron.py", "bridges.py", "schema.py", "builders.py", "api.py", "__init__.py",
+  "refined.py", "evaluation.py", "moduli.py", "polyhedron.py", "bridges.py", "figure.py", "schema.py", "builders.py", "api.py", "__init__.py",
 ];
 // The moduli page (moduli/) loads this file too, for its drawing, export and
 // help code: there it only defines things and does not start the main app.
@@ -14,7 +14,7 @@ const LIBRARY_MODE = !!window.TROP_LIBRARY_MODE;
 // Bump on each deploy. Shown in the top bar, so the loaded build is verifiable
 // at a glance. (index.html revalidates this file on every load, so no ?v=
 // bump is needed for it -- only styles.css still uses a manual one.)
-const APP_VERSION = "86";
+const APP_VERSION = "87";
 // Must match the styles.css?v= in index.html (a test checks).
 const STYLES_VERSION = "65";
 

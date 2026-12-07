@@ -27,6 +27,54 @@ print(newton_polygon(c))            # the unit square, CCW from the origin
 apply_two_ends_edit(c, "a", Vec2(-2, -1), dependent_end_id="c")
 ```
 
+## Figures from Python (`tropcurves.figure`)
+
+Draw a type the way the app draws it -- the curve (edge colours, weight labels,
+markings) and its dual subdivision beside it, light theme -- as an SVG, in one
+call. Pure Python, no dependencies; PNG and PDF need the optional `cairosvg`
+(`pip install "tropcurves[figures]"`).
+
+```python
+from tropcurves.api import Session
+from tropcurves import figure
+
+s = Session()
+n = s.add_preset("caterpillar_square")
+figure.save(s, n["id"], "caterpillar.svg")
+```
+
+API (a stable interface: if it ever changes, the old names keep working and the
+change is noted here):
+
+- `figure.svg(session, node_id, *, subdivision=True, labels=True, names=False, title=True, wide_even=False) -> str`
+  -- the SVG document. `subdivision`: the dual subdivision beside the curve;
+  `labels`: weight labels such as `(w2)` on edges of weight > 1; `names`: also
+  the edge, end and marking names; `title`: the type's name above;
+  `wide_even`: edges of even weight drawn wider (the app's display setting).
+- `figure.save(session, node_id, path, *, scale=2.0, **options) -> str` -- writes
+  `.svg`; `.png` (`scale` times the pixel size) or `.pdf` through `cairosvg`
+  (an error says what to install if it is missing); `.tex` as TikZ. Returns the path.
+- `figure.tikz(session, node_id, *, subdivision=True, labels=True, names=False, title=True, wide_even=False, width_cm=None) -> str`
+  -- the same picture as a `tikzpicture` (needs only `\usepackage{tikz}`); one
+  panel is 10 cm wide unless `width_cm` sets the whole width.
+
+Command line, for a workspace file written by `Session.save()` or the app's Export:
+
+```bash
+python3 -m tropcurves.figure workspace.json --node "my type" -o my-type.svg
+python3 -m tropcurves.figure workspace.json --node t3 --node t7 -o figures/
+python3 -m tropcurves.figure workspace.json --all --format png -o figures/
+```
+
+`--node` takes a type's id or name (repeatable); `--all` draws every type; with
+neither, a workspace of one type draws it. `-o` is a file (`.svg`, `.png`, `.pdf`,
+`.tex`) for one type or a folder (files named after the types, in `--format`,
+default `svg`). Options: `--no-subdivision`, `--names`, `--no-labels`,
+`--no-title`, `--wide-even`.
+
+The output is deterministic -- the same type gives byte-for-byte the same file --
+so figures committed to git change only when the curve does.
+
 ## Web app
 
 A browser UI lives in `web/` and runs the Python core in your browser via
