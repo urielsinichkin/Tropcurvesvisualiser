@@ -30,6 +30,9 @@ the one piece of mathematics in JavaScript (a fast search whose proposals
   - zoomable pictures: `makeZoomable`;
   - dialogs listing types: `typeTreeOrder` + `foldableTypeTree`;
   - loading a workspace file: `offerImport` (asks add or replace).
+- `tropcurves/figure.py` draws types from Python as the app does (other
+  repositories call it: keep its API stable). A change to `drawCurve`,
+  `drawSubdivision`, `placeLabels` or the light theme is mirrored there.
 - Documentation: `web/help.html` is the user guide and `web/help-tips.js` the
   in-app "?" help (one entry per panel and dialog, each linking to a guide
   section). A new or changed feature updates both; a new dialog passes its
