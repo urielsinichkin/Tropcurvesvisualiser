@@ -1143,7 +1143,8 @@ class Family(Problem):
                 legs = 1 if self.points[nd["point"]][0] == "thin" else 2
             P = nd["pos"]
             out_nodes.append({"id": nd["id"], "x": float(P[0]), "vx": float(P[1]), "y": float(P[2]),
-                              "vy": float(P[3]), "point": nd["point"], "fixed": fixed[k],
+                              "vy": float(P[3]), "exact": [_canon_num(F(c)) for c in P],
+                              "point": nd["point"], "fixed": fixed[k],
                               "valence": (nr + 2 * nc) if fixed[k] else nc, "legs": legs,
                               "genus": genus_at.get(nd["id"], 0)})
         out_edges = []
