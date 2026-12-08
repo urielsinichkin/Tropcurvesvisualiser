@@ -802,7 +802,7 @@ def _root_branch(c: complex, d: int, k: int) -> complex:
     return r ** (1.0 / d) * cmath.exp(1j * (a + 2 * math.pi * k) / d)
 
 
-def solve(G: Gamma, pts: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+def solve(G: Gamma, pts: Sequence[Dict[str, Any]], expect: int = 1) -> Dict[str, Any]:
     """The leading-order lifts of one cell's Gamma: a list of solution
     families, each with the phases (A_V, B_V) as kappa * mu^k (mu the
     parameter), its punctures and marked points, and whether it is real."""
@@ -848,11 +848,11 @@ def solve(G: Gamma, pts: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
         polys.append(lhs - rhs)
     free_torus = nT - rank
     zdim = nz - len(polys)
-    if free_torus + zdim != 1:
+    if free_torus + zdim != expect:
         return {"status": "unsupported", "why": f"the phases have {free_torus} free torus directions and "
-                f"{nz} unknown punctures with {len(polys)} equations (expected one free parameter in all)",
+                f"{nz} unknown punctures with {len(polys)} equations (expected {expect} free parameters)",
                 "families": []}
-    zsols, zinfo = _solve_z(polys, nz, free_torus == 1)
+    zsols, zinfo = _solve_z(polys, nz, free_torus == expect)
     if zsols is None:
         return {"status": "unsupported", "why": zinfo, "families": []}
     fams = []
@@ -892,7 +892,7 @@ def solve(G: Gamma, pts: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
                     else:
                         expo += V[k][j]
                 fam["phases"].setdefault(vid, {})[ab] = {"kappa": [kappa.real, kappa.imag], "mu": expo}
-            fam["parameter"] = "mu" if free_torus == 1 else "z"
+            fam["parameter"] = ("mu" if free_torus == 1 else "z") if expect else None
             fams.append(fam)
     out = {"status": "lifted", "families": fams, "torus_divisors": d[:rank],
            "unknowns": S.unknowns, "equations": len(S.eqs), "torus": nT}
@@ -1035,7 +1035,7 @@ def _real_family(G: Gamma, S: PhaseSystem, fam) -> Dict[str, Any]:
                 z1, z2 = complex(*fam["z"][val[1]]), complex(*fam["z"][oval[1]])
                 if abs(z1.conjugate() - z2) > 1e-7 * (1 + abs(z1)):
                     return {"real": False}
-    if fam["parameter"] != "mu":
+    if fam["parameter"] not in ("mu", None):
         return {"real": None, "why": "the parameter is a puncture"}
     # kappa1 mu^k1 = conj(kappa2) conj(mu)^k2 for mu = r e^(i theta)
     thetas = None
@@ -1080,6 +1080,9 @@ def lift_cell(cell: Dict[str, Any], points: Sequence[Dict[str, Any]]) -> Dict[st
         return {"status": "empty", "why": "a conjugate pair meets a vertex whose edges are all parallel "
                 f"({', '.join(blocked)}): its two points would share a coset, so a pair with non-real "
                 "leading coefficients has no lift here", "degenerate": deg, "variants": []}
+    split = _end_split(G0, deg)
+    if split is not None:
+        return _lift_end_split(cell, points, kinds, split)
     if deg:
         return {"status": "second_order", "why": "vertices with all edges parallel: " + ", ".join(deg),
                 "degenerate": deg, "variants": []}
@@ -1115,6 +1118,76 @@ def lift_cell(cell: Dict[str, Any], points: Sequence[Dict[str, Any]]) -> Dict[st
     st = {r["status"] for r in variants}
     status = "lifted" if "lifted" in st else (st.pop() if len(st) == 1 else "mixed")
     return {"status": status, "variants": variants}
+
+
+def _end_split(G: Gamma, deg: Sequence[str]) -> Optional[dict]:
+    """A single vertex with all edges parallel where a real bounded edge of
+    weight 2 splits into two ends (real, or a conjugate pair), no point there:
+    the bridges page's sliding node."""
+    if len(deg) != 1:
+        return None
+    V = G.verts[deg[0]]
+    if V["marks"] or len(V["punct"]) != 3:
+        return None
+    bounded = [e for e, _ in V["punct"] if G.edges[e]["b"] is not None]
+    ends = [e for e, _ in V["punct"] if G.edges[e]["b"] is None]
+    if len(bounded) != 1 or len(ends) != 2:
+        return None
+    e = G.edges[bounded[0]]
+    if G.sigma[e["id"]] != e["id"] or math.gcd(*e["dir"]) != 2:
+        return None
+    return {"vertex": V["id"], "edge": e["id"], "ends": ends,
+            "conjugate": G.sigma[ends[0]] == ends[1]}
+
+
+def _lift_end_split(cell, points, kinds, split) -> Dict[str, Any]:
+    """Second order on a splitting end (second-order-models.md, 4): the rest of
+    the curve is the cell with the end unsplit, rigid at leading order; the
+    two ends' cosets are rho +- sqrt(-kappa) in the edge's adapted coordinate,
+    kappa = kappa0 t^l with l the edge's lattice length (the cell's u). So the
+    family is parametrized by kappa0; it is real for real kappa0 of the sign
+    that makes the ends as the cell has them (two real ends: kappa0 < 0; a
+    conjugate pair: kappa0 > 0), and the rest real."""
+    G = _reduce_end_split(Gamma(cell, kinds), split)
+    t, eid = split["vertex"], split["edge"]
+    try:
+        res = solve(G, points, expect=0)
+    except (ValueError, ZeroDivisionError) as err:
+        res = {"status": "error", "why": str(err), "families": []}
+    want = "kappa0 > 0" if split["conjugate"] else "kappa0 < 0"
+    for fam in res.get("families", []):
+        fam["parameter"] = "kappa0"
+        base = fam.get("real", {}).get("real")
+        fam["real"] = {"real": base, "kappa0": want} if base else fam.get("real", {"real": base})
+    res["second_order"] = {"kind": "end split", "vertex": t, "edge": eid, "ends": split["ends"],
+                           "kappa": "kappa0 * t^(lattice length of the edge to the split)",
+                           "ends_cosets": "rho +- sqrt(-kappa), rho the edge's coset"}
+    res["fat_sheets"] = {}
+    res["refinements"] = _refinements(G)
+    return {"status": res["status"], "variants": [res], "gamma_reduced": True}
+
+
+def _reduce_end_split(G: Gamma, split: dict) -> Gamma:
+    """Gamma with the split end unsplit: the split vertex and its two ends
+    removed, the bounded edge made an end."""
+    t, eid = split["vertex"], split["edge"]
+    e = G.edges[eid]
+    other = e["a"] if e["b"] == t else e["b"]
+    d = e["dir"] if e["a"] == other else (-e["dir"][0], -e["dir"][1])
+    for x in split["ends"]:
+        del G.edges[x]
+    del G.verts[t]
+    G.edges[eid] = dict(e, a=other, b=None, dir=d)
+    return G
+
+
+def lift_gamma(cell: Dict[str, Any], kinds: Sequence[str], variant: Dict[str, Any]) -> Gamma:
+    """The Gamma a variant of lift_cell's result was solved on."""
+    G = Gamma(cell, kinds, fat_sheet={int(k): v for k, v in variant.get("fat_sheets", {}).items()})
+    so = variant.get("second_order")
+    if so and so.get("kind") == "end split":
+        G = _reduce_end_split(G, {"vertex": so["vertex"], "edge": so["edge"], "ends": so["ends"]})
+    return G
 
 
 def _fat_at_split(G: Gamma, kinds: Sequence[str], deg: Sequence[str]) -> List[str]:
@@ -1525,3 +1598,136 @@ def _lmul(a: Dict[Tuple[int, int], complex], b: Dict[Tuple[int, int], complex]) 
             k = (m[0] + n[0], m[1] + n[1])
             out[k] = out.get(k, 0j) + x * y
     return {k: v for k, v in out.items() if v != 0}
+
+
+# --- the file of families --------------------------------------------------------------------
+FORMAT = "tropcurves-families"
+FORMAT_VERSION = 1
+
+
+def _num(x: complex) -> List[float]:
+    return [x.real, x.imag]
+
+
+def _poly_json(cell, kinds, var, fam, points, delta) -> Optional[Dict[str, Any]]:
+    """The leading-order polynomial at the middle of the cell: for each lattice
+    point m, nu_m (exact, and its slope in u), and c_m = gamma_m * p^k_m with p
+    the family's parameter (mu or kappa0; k_m = 0 when the phases are rigid)."""
+    G = lift_gamma(cell, kinds, var)
+    lo = F(cell["lo_exact"])
+    hi = F(cell["hi_exact"]) if cell.get("hi_exact") else lo + 2
+    u = (lo + hi) / 2
+    try:
+        R1 = leading_polynomial(Lift(G, points, fam, 1 + 0j), u, delta)
+        R2 = leading_polynomial(Lift(G, points, fam, 2 + 0j), u, delta)
+        h = (hi - lo) / 1000
+        R3 = leading_polynomial(Lift(G, points, fam, 1 + 0j), u + h, delta)
+    except (LiftError, ValueError, ZeroDivisionError) as e:
+        return {"error": str(e)}
+    ref = max(R1["coeffs"], key=lambda m: abs(R1["coeffs"][m][1]))
+    out = []
+    for m, (nu, c1) in sorted(R1["coeffs"].items()):
+        c2 = R2["coeffs"][m][1]
+        r = (c2 / R2["coeffs"][ref][1]) / (c1 / R1["coeffs"][ref][1])
+        k = round(math.log2(abs(r))) if abs(r) > 0 else 0
+        nu3 = R3["coeffs"].get(m, (None,))[0]
+        out.append({"m": list(m), "nu": str(nu), "nu_slope": None if nu3 is None else str((nu3 - nu) / h),
+                    "gamma": _num(c1 / R1["coeffs"][ref][1]), "k": k})
+    return {"u": str(u), "terms": out, "mismatch": R1["mismatch"],
+            "note": "f = sum gamma_m p^k_m t^(-nu_m) x^m1 y^m2 + higher order, at the cell's u; "
+                    "nu_m(u) = nu + nu_slope (u - u0) near u0 (max convention, x = xi t^-X)"}
+
+
+def export(delta: Sequence[Sequence[int]], points: Sequence[Dict[str, Any]], cx: Dict[str, Any],
+           with_polynomials: bool = True) -> Dict[str, Any]:
+    """The whole family as one JSON-ready dict: the input, every cell (its
+    tropical curve, exactly) and its leading-order lifts."""
+    delta = [tuple(int(c) for c in v) for v in delta]
+    kinds = [p["kind"] for p in points]
+    cells = []
+    summary: Counter = Counter()
+    for c in cx["cells"]:
+        L = lift_cell(c, points)
+        summary[L["status"]] += 1
+        for var in L["variants"]:
+            if not with_polynomials:
+                continue
+            for fam in var.get("families", []):
+                fam["polynomial"] = _poly_json(c, kinds, var, fam, points, delta)
+        cells.append({
+            "key": c["key"], "kind": c["kind"],
+            "u": {"lo": c["lo_exact"], "hi": c["hi_exact"]},
+            "ends": c.get("ends"),
+            "nodes": [{"id": n["id"], "pos": n.get("exact"), "point": n["point"], "fixed": n["fixed"],
+                       "legs": n["legs"]} for n in c["nodes"]],
+            "edges": [{"id": e["id"], "a": e["a"], "b": e["b"], "dir": e["dir"], "label": e["label"],
+                       "weight": e["weight"]} for e in c["edges"]],
+            "conjugate_components": c.get("conjugate_components"), "flat": c.get("flat"),
+            "lift": L,
+        })
+    return {
+        "format": FORMAT, "format_version": FORMAT_VERSION,
+        "conventions": "Puiseux series in t, max convention: a point with tropical (X, Y) is "
+                       "(xi t^-X, eta t^-Y); node positions are 'x vx y vy' as x + u vx, y + u vy; "
+                       "phases A_V = kappa mu^k; see tropcurves/families.py",
+        "degree": [list(v) for v in delta],
+        "points": [dict(p) for p in points],
+        "summary": dict(summary),
+        "vertices": cx.get("vertices", []),
+        "cells": cells,
+    }
+
+
+def compute(delta: Sequence[Sequence[int]], points: Sequence[Dict[str, Any]], node: str = "node",
+            cycles: bool = True) -> Dict[str, Any]:
+    """The tropical family through the points (bridges/search.js run in node,
+    then bridges.Family with its walk), for the command line."""
+    import json
+    import subprocess
+    from pathlib import Path
+    from . import bridges
+    search = Path(__file__).resolve().parent.parent / "bridges" / "search.js"
+    code = ("const {bridgesSearch} = require(process.argv[1]);"
+            "const inp = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+            "process.stdout.write(JSON.stringify(bridgesSearch(inp.delta, inp.points, inp.opts)));")
+    tp = [{"kind": p["kind"], "x": str(p["x"]), "y": str(p["y"])} for p in points]
+    inp = {"delta": [list(v) for v in delta], "points": tp, "opts": {"cycles": cycles}}
+    out = subprocess.run([node, "-e", code, str(search)], input=json.dumps(inp),
+                         capture_output=True, text=True, check=True)
+    fam = bridges.Family(delta, tp)
+    fam.add(json.loads(out.stdout)["flows"])
+    while not fam.walk(50)["done"]:
+        pass
+    return fam.result()
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    """python3 -m tropcurves.families input.json -o families.json
+
+    input.json: {"degree": [[-1,0], ...] or {"P2": d}, "points": [{"kind":
+    "thin" | "fat", "x": "1/2", "y": "-3", "xi": "2", "eta": "1+i"}, ...]}
+    (thin points first is not required)."""
+    import argparse
+    import json
+    from . import bridges
+    ap = argparse.ArgumentParser(prog="python3 -m tropcurves.families", description=main.__doc__.split("\n")[0])
+    ap.add_argument("input")
+    ap.add_argument("-o", "--output", default="-")
+    ap.add_argument("--no-polynomials", action="store_true")
+    a = ap.parse_args(argv)
+    inp = json.load(open(a.input))
+    deg = inp["degree"]
+    delta = bridges.projective_degree(int(deg["P2"])) if isinstance(deg, dict) else [tuple(v) for v in deg]
+    cx = compute(delta, inp["points"])
+    res = export(delta, inp["points"], cx, with_polynomials=not a.no_polynomials)
+    text = json.dumps(res, indent=1, default=str)
+    if a.output == "-":
+        print(text)
+    else:
+        open(a.output, "w").write(text)
+        print(f"{len(res['cells'])} cells: {res['summary']} -> {a.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
