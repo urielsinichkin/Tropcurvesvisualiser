@@ -384,9 +384,9 @@ const HELP = {
     title: "Degree and points",
     anchor: "bridges-setup",
     html: `<ul>
-        <li><b>Degree</b> — projective plane (degree d), P¹ × P¹ (bidegree a, b), or a custom list of ends like <code>(-1,0)*3, (0,-1)*3, (1,1)*3</code>. The picture is the Newton polygon.</li>
+        <li><b>Degree</b> — projective plane (degree d), P¹ × P¹ (bidegree a, b), or a custom list of ends like <code>(-1,0)*3, (0,-1)*3, (1,1)*3</code>. <b>Draw polygon…</b> — draw the Newton polygon (or a subdivision of it) instead: its edges give the ends. The picture is the Newton polygon.</li>
         <li><b>fat points s</b> — then |Δ| − 2s − 1 thin points are needed (the line under the form counts them).</li>
-        <li>Drag a point to move it (mouse, finger, Pencil); <b>Random points</b>, <b>Fit view</b>; <b>Coordinates</b> to type exact values.</li>
+        <li>Drag a point to move it (mouse, finger, Pencil); <b>Random points</b>, <b>Fit view</b>; <b>Coordinates</b> to type exact values, and each point's lift: the leading coefficients <b>ξ</b>, <b>η</b> (real for a thin point; for a fat point those of <i>p</i>, the other point being its conjugate).</li>
         <li><b>cycles through the points</b> — also find the rigid curves whose cycle passes through a point (more starting curves for the walk); without it parts of the family may be missed.</li>
         <li><b>search after each move</b> — search again when a point is let go.</li>
         <li><b>Find the family</b> — finds the rigid curves, then follows the families out of them (conics at once, cubics 8 to 20 s); <b>Stop</b> keeps what was found.</li>
@@ -409,6 +409,16 @@ const HELP = {
         <li>A dot: the cells ending there are listed under the picture; click one.</li>
         <li>Real edges one line; a conjugate pair of edges two orange strands; the bridge red; a cycle blue; a cycle shrunk to a point a dashed ring.</li>
         <li>Under it: the kind of cycle, the conjugate parts and where they attach, how each point lies, and (folded) the vertices' valence in Γ. <b>Copy</b> — a PNG.</li>
+      </ul>`,
+  },
+  bridgesLifts: {
+    title: "Lifts",
+    anchor: "bridges-lifts",
+    html: `<ul>
+        <li>Each point is lifted to <i>x</i> = ξ t<sup>−X</sup>, <i>y</i> = η t<sup>−Y</sup> over Puiseux series; ξ, η are under <b>Coordinates</b>.</li>
+        <li><b>Lift the family</b> — once the whole family is found: every curve over Puiseux series in each cell, at leading order. The line beside it counts the families of curves and those with real members; the list counts the cells by outcome.</li>
+        <li>A cell: <b>lifted</b>; <b>no lift</b> (a fat point would have to meet a real even edge); <b>needs second order</b>. Click a cell to see its families and their parameter.</li>
+        <li><b>Download families…</b> — everything, tropical and algebraic, as one JSON file.</li>
       </ul>`,
   },
   polyExport: {

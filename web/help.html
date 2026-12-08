@@ -1016,8 +1016,10 @@ they end, and how they meet. Everything shown is computed exactly.</p>
   <li><strong>Degree</strong>: the projective plane in degree <i>d</i> (3<i>d</i> ends (−1,0), (0,−1), (1,1)),
       P¹ × P¹ in bidegree (<i>a</i>, <i>b</i>), or a custom list of ends such as
       <code>(-1,0)*3, (0,-1)*3, (1,1)*3</code> (integer vectors summing to 0, weight included; <code>*k</code>
-      repeats). The small picture is the Newton polygon; the line under the form says how many thin and fat
-      points the degree and <i>s</i> need.</li>
+      repeats). <span class="btn">Draw polygon…</span> opens the subdivision editor: draw the Newton polygon (one
+      cell, or a subdivision of it) and its edges become the ends (an edge of lattice length <i>k</i> gives
+      <i>k</i> ends along its outer normal). The small picture is the Newton polygon; the line under the form says
+      how many thin and fat points the degree and <i>s</i> need.</li>
   <li><strong>fat points <i>s</i></strong>: at most (|Δ| − 1)/2. Changing the degree or <i>s</i> keeps the points
       you have and adds or drops some.</li>
   <li><strong>The plane</strong>: thin points are small black dots (<i>p</i>1, <i>p</i>2, …), fat points large
@@ -1025,8 +1027,9 @@ they end, and how they meet. Everything shown is computed exactly.</p>
       decimals, and a point is never put exactly on the vertical or horizontal line of another. Zoom with the wheel
       or a pinch away from the points; <span class="btn">Fit view</span> shows them all;
       <span class="btn">Random points</span> places them afresh. <strong>Coordinates</strong> lists them for typing
-      exact values (decimals or fractions such as <code>7/3</code>). Once the family is found, the chosen curve is
-      drawn faintly behind the points.</li>
+      exact values (decimals or fractions such as <code>7/3</code>), and each point's lift (see 20.5): the
+      leading coefficients ξ and η, real for a thin point, Gaussian rationals such as <code>2-3i/2</code> for a fat
+      one. Once the family is found, the chosen curve is drawn faintly behind the points.</li>
   <li><strong>cycles through the points</strong>: also find the rigid curves whose cycle passes through a point.
       They are starting curves for the walk (below); without them parts of the family may be missed (the page
       says so).</li>
@@ -1085,6 +1088,32 @@ and points in this browser.</p>
       valence in Γ.</li>
   <li><span class="btn">Copy</span> copies the picture as a PNG. It zooms like every other.</li>
 </ul>
+
+<h3 id="bridges-lifts">20.5 Lifts to Puiseux series</h3>
+<p>Each point is lifted to a point over the field of Puiseux series in <i>t</i>: a point at (X, Y) becomes
+<i>x</i> = ξ t<sup>−X</sup>, <i>y</i> = η t<sup>−Y</sup> (the "max" convention). A thin point has real ξ, η; a fat
+point is the pair <i>p</i> = (ξ, η) and its conjugate, with ξ, η Gaussian rationals that are not real (a generic
+pair). Defaults are random; type your own under <strong>Coordinates</strong>.</p>
+<ul>
+  <li><span class="btn">Lift the family</span> (once the whole family is found) computes, cell by cell, every
+      curve over Puiseux series whose tropicalization is in the cell, at leading order. At each vertex of Γ the
+      curve is, to leading order, a rational curve (its <em>phase</em>); edges and points give monomial conditions
+      on the phases, solved exactly, then the leading-order polynomial is assembled and checked. A cell's curves
+      form families with one parameter: μ, the leading coefficient of the parameter whose valuation moves along
+      the cell, or κ₀ where a real end of weight 2 splits in two.</li>
+  <li>The outcome per cell: <strong>lifted</strong> (its families, each marked if it has real members);
+      <strong>no lift</strong> — a fat point lies on a vertex whose edges are all parallel (a real even edge
+      splitting into a conjugate pair), where its two points would have to share a coset, impossible for a
+      generic pair; <strong>needs second order</strong> — a split or a flat cycle that leading order does not
+      decide. Click a cell to see its families.</li>
+  <li><span class="btn">Download families…</span> saves everything as one JSON file (format
+      <code>tropcurves-families</code>): the points and their lifts, every cell exactly, and for every family its
+      phases and the leading-order polynomial at the middle of the cell (for each lattice point <i>m</i>:
+      ν<sub><i>m</i></sub> and its slope along the cell, and the coefficient γ<sub><i>m</i></sub> times a power of
+      the parameter). The same file comes from the command line:
+      <code>python3 -m tropcurves.families input.json -o families.json</code>.</li>
+</ul>
+<p>Lifting takes a few seconds for cubics; the page waits while it runs.</p>
 
 <h3 id="bridges-math">20.4 What is computed, and how</h3>
 <p>σ fixes an edge pointwise or swaps it with another (a flipped edge would be contracted), so Γ is a fixed part

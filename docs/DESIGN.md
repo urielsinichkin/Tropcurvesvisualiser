@@ -686,7 +686,14 @@ two ends' cosets (`rho +- sqrt(-kappa)`).
 the input, every cell exactly, its lifts, and the leading-order polynomial at
 the cell's middle (`nu_m` with its slope in u, `c_m = gamma_m p^k_m`).
 `python3 -m tropcurves.families input.json -o out.json` runs the search in node.
-No page yet.
+The Bridges & broccoli page uses it: each point carries its lift (`xi`, `eta`,
+Gaussian rationals; real for thin points, validated by `Session.families_number`),
+typed under Coordinates; *Lift the family* calls `Session.families_lift`, which
+runs `export` on the family already found (no new search), shows the counts per
+status and each cell's families in its details, and *Download families…* saves
+the JSON. *Draw polygon…* takes the degree from the subdivision editor (the
+hull's edges give the ends). A session restored from a file must be searched
+again before lifting.
 
 ### Wide even edges (display setting)
 
