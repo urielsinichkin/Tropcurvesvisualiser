@@ -33,6 +33,7 @@ const BB = {
   points: [],          // [{ kind: "thin" | "fat", x: "1.25", y: "-3.5" }] -- thin ones first
   win: { x0: -10, x1: 10, y0: -7, y1: 7 },
   cycles: true, auto: false,
+  lifts: null,         // the lifts (tropcurves.families.export), once asked for
   res: null,           // the search: { delta, points, done, error, ms, runs, of, cx: the complex }
   sel: null,           // { kind: "cell" | "vertex", key }
   lam: 0.5,            // where on the chosen cell (0..1)
@@ -145,9 +146,24 @@ function bbRandomPoint(kind) {
   const W = BB.win, mx = (W.x1 - W.x0) * 0.4, my = (W.y1 - W.y0) * 0.4;
   const cx = (W.x0 + W.x1) / 2, cy = (W.y0 + W.y1) / 2;
   for (;;) {
-    const p = { kind, x: bbRandomCoord(cx - mx, cx + mx), y: bbRandomCoord(cy - my, cy + my) };
+    const p = { kind, x: bbRandomCoord(cx - mx, cx + mx), y: bbRandomCoord(cy - my, cy + my), ...bbDefaultLift(kind) };
     if (!BB.points.some(q => q.x === p.x || q.y === p.y)) return p;
   }
+}
+// leading coefficients of a point's lift: nonzero, real for a thin point,
+// with a nonzero imaginary part for a fat one (a generic pair)
+function bbDefaultLift(kind) {
+  const r = () => { const n = 1 + Math.floor(Math.random() * 5), d = 1 + Math.floor(Math.random() * 3);
+                    return (Math.random() < 0.5 ? "-" : "") + (d === 1 ? n : n + "/" + d); };
+  if (kind === "thin") return { xi: r(), eta: r() };
+  const im = () => { const n = 1 + Math.floor(Math.random() * 3); return (Math.random() < 0.5 ? "-" : "+") + (n === 1 ? "" : n) + "i"; };
+  return { xi: r() + im(), eta: r() + im() };
+}
+function bbFixLift(p) {
+  const real = v => !/i/.test(String(v));
+  if (!p.xi || !p.eta || (p.kind === "thin" && !(real(p.xi) && real(p.eta))) ||
+      (p.kind === "fat" && real(p.xi) && real(p.eta))) Object.assign(p, bbDefaultLift(p.kind));
+  return p;
 }
 // keep the points there are, adding or dropping some to have thin and s fat
 function bbEnsurePoints(thin, fat) {
@@ -157,7 +173,7 @@ function bbEnsurePoints(thin, fat) {
   while (f.length < fat && t.length > thin) f.push({ ...t.pop(), kind: "fat" });
   t.length = Math.min(t.length, Math.max(0, thin));
   f.length = Math.min(f.length, fat);
-  BB.points = [...t, ...f];
+  BB.points = [...t, ...f].map(bbFixLift);
   while (BB.points.filter(p => p.kind === "thin").length < thin) BB.points.splice(
     BB.points.filter(p => p.kind === "thin").length, 0, bbRandomPoint("thin"));
   while (BB.points.filter(p => p.kind === "fat").length < fat) BB.points.push(bbRandomPoint("fat"));
@@ -316,6 +332,27 @@ function bbCoords() {
       lab.appendChild(inp);
       row.appendChild(lab);
     });
+    [["xi", "ξ"], ["eta", "η"]].forEach(([c, sym]) => {
+      const lab = document.createElement("label");
+      lab.className = "bb-lift-coef";
+      lab.title = p.kind === "thin" ? "Leading coefficient of the lift (a nonzero rational)" :
+        "Leading coefficient of the lift p (a nonzero Gaussian rational such as 2-3i/2; the other point is its conjugate)";
+      lab.textContent = sym + " ";
+      const inp = document.createElement("input");
+      inp.type = "text"; inp.value = p[c]; inp.size = 7; inp.spellcheck = false;
+      inp.setAttribute("aria-label", `${bbName(i)} ${c}`);
+      inp.onchange = () => {
+        let v;
+        try { v = api("families_number", inp.value.trim(), p.kind === "thin"); }
+        catch (e) { inp.value = p[c]; reportError(e); return; }
+        p[c] = v; inp.value = v;
+        BB.lifts = null;
+        bbShowLifts();
+        bbSave();
+      };
+      lab.appendChild(inp);
+      row.appendChild(lab);
+    });
     box.appendChild(row);
   });
 }
@@ -437,6 +474,8 @@ function bbFinish() {
   document.getElementById("bb-find").disabled = false;
   bbStatus();
   bbShowResults();
+  BB.lifts = null;
+  bbShowLifts();
 }
 
 function bbStop(silent) {
@@ -454,9 +493,99 @@ function bbClearResults() {
   bbStop(true);
   BB.res = null;
   BB.sel = null;
+  BB.lifts = null;
   bbStatus();
   bbShowResults();
+  bbShowLifts();
 }
+
+// --- lifts to Puiseux series (tropcurves/families.py) -----------------------------------------
+const BB_LIFT_STATUS = {
+  lifted: "lifted", empty: "no lift", second_order: "needs second order",
+  unsupported: "not supported yet", error: "error", mixed: "mixed",
+};
+function bbShowLifts() {
+  const sec = document.getElementById("bb-lifts");
+  const R = BB.res;
+  const ready = !!(R && R.done && R.cx && R.cx.cells && R.cx.cells.length && !R.error);
+  sec.hidden = !(R && R.cx && R.cx.cells && R.cx.cells.length);
+  document.getElementById("bb-lift").disabled = !ready;
+  document.getElementById("bb-download").disabled = !BB.lifts;
+  const ul = document.getElementById("bb-lift-summary");
+  const st = document.getElementById("bb-lift-status");
+  if (!BB.lifts) {
+    ul.innerHTML = "";
+    st.textContent = ready ? "" : "find the whole family first";
+    return;
+  }
+  const L = BB.lifts;
+  const fams = [];
+  L.cells.forEach(c => (c.lift.variants || []).forEach(v => (v.families || []).forEach(f => fams.push([c, f]))));
+  const realN = fams.filter(([, f]) => f.real && f.real.real).length;
+  st.textContent = `${L.cells.length} cells · ${fams.length} famil${fams.length === 1 ? "y" : "ies"} of curves, ${realN} with real members`;
+  const byStatus = {};
+  L.cells.forEach(c => { byStatus[c.lift.status] = (byStatus[c.lift.status] || 0) + 1; });
+  ul.innerHTML = Object.entries(byStatus).map(([k, n]) =>
+    `<li><b>${n}</b> cell${n === 1 ? "" : "s"}: ${escapeHtml(BB_LIFT_STATUS[k] || k)}</li>`).join("");
+}
+function bbLift() {
+  const R = BB.res;
+  if (!R || !R.done || !R.cx) return;
+  const st = document.getElementById("bb-lift-status");
+  st.textContent = "lifting…";
+  document.getElementById("bb-lift").disabled = true;
+  // let the status paint before Python takes the thread
+  setTimeout(() => {
+    try {
+      BB.lifts = api("families_lift", BB.points.map(p => ({ xi: p.xi, eta: p.eta })));
+    } catch (e) { BB.lifts = null; reportError(e); }
+    bbShowLifts();
+    if (BB.sel) bbShowResults();
+  }, 30);
+}
+function bbLiftOf(key) {
+  if (!BB.lifts) return null;
+  const c = BB.lifts.cells.find(x => x.key === key);
+  return c ? c.lift : null;
+}
+function bbLiftHtml(c) {
+  const L = bbLiftOf(c.key);
+  if (!L) return "";
+  const fams = [];
+  (L.variants || []).forEach(v => (v.families || []).forEach(f => fams.push(f)));
+  const why = L.why || ((L.variants || []).find(v => v.why) || {}).why || "";
+  const par = { mu: "μ (the leading coefficient of the cell's parameter)", kappa0: "κ₀ (the gap between the two split ends)" };
+  const items = fams.map((f, k) => {
+    const r = f.real || {};
+    const real = r.real === true ? "has real members" + (r.kappa0 ? ` (${escapeHtml(r.kappa0)})` : "") :
+      r.real === false ? "no real members" : "realness not decided";
+    return `<li>family ${k + 1}: parameter ${escapeHtml(par[f.parameter] || f.parameter || "none")}; ${real}</li>`;
+  }).join("");
+  return `<p class="mw-small"><b>Lifts:</b> ${escapeHtml(BB_LIFT_STATUS[L.status] || L.status)}${why ? " — " + escapeHtml(why) : ""}</p>` +
+    (items ? `<ul class="mw-small">${items}</ul>` : "");
+}
+function bbDownloadFamilies() {
+  if (!BB.lifts) return;
+  downloadJSON(JSON.stringify(BB.lifts, null, 1), "families.json");
+}
+function bbDrawPolygon() {
+  openSubdivisionEditor(cells => bbGuard(() => {
+    const H = jsHull(cells.flat());
+    if (H.length < 3) throw new Error("draw a polygon with nonzero area");
+    const ends = [];
+    for (let k = 0; k < H.length; k++) {
+      const a = H[k], b = H[(k + 1) % H.length];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const g = Math.abs(gcdInt(dx, dy));
+      ends.push(`(${dy / g},${-dx / g})*${g}`);
+    }
+    BB.kind = "custom";
+    BB.custom = ends.join(", ");
+    bbFormFromState();
+    bbDegreeChanged();
+  }));
+}
+function gcdInt(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a; }
 
 function bbStatus() {
   const el = document.getElementById("bb-status");
@@ -961,6 +1090,7 @@ function bbDetails(c) {
       <tbody>${rows}</tbody></table>
       <p class="muted mw-small">A conjugate pair of vertices is one row (each of the two has that valence).</p>
     </details>`;
+  if (cell) el.insertAdjacentHTML("beforeend", bbLiftHtml(c));
   el.querySelectorAll("[data-cell]").forEach(b => {
     b.onclick = () => { BB.sel = { kind: "cell", key: b.dataset.cell }; BB.lam = 0.5; bbResetCurveZoom(); bbGuard(bbShowResults); };
   });
@@ -1040,7 +1170,8 @@ function bbApply(st) {
   if (!st || st.kind !== "tropcurves.bridges.session") return false;
   const d = st.degree || {};
   Object.assign(BB, { kind: d.kind || "p2", d: d.d || 3, a: d.a || 2, b: d.b || 2, custom: d.custom || BB.custom,
-                      s: st.s || 0, points: (st.points || []).map(p => ({ kind: p.kind, x: String(p.x), y: String(p.y) })),
+                      s: st.s || 0, points: (st.points || []).map(p => bbFixLift({ kind: p.kind, x: String(p.x), y: String(p.y),
+                                                                      xi: p.xi, eta: p.eta })),
                       win: st.win || BB.win, cycles: st.cycles !== false, auto: !!st.auto });
   return true;
 }
@@ -1106,6 +1237,7 @@ function bbWire() {
     const kinds = BB.points.map(p => p.kind);
     BB.points = [];
     kinds.forEach(k => BB.points.push(bbRandomPoint(k)));
+    BB.lifts = null;
     bbDrawPlane(); bbCoords(); bbStaleNote(); bbSave();
     if (BB.auto) bbFind();
   }));
@@ -1118,6 +1250,9 @@ function bbWire() {
   on("bb-cycles", "change", e => { BB.cycles = e.target.checked; bbSave(); });
   on("bb-auto", "change", e => { BB.auto = e.target.checked; bbSave(); });
   on("bb-find", "click", bbFind);
+  on("bb-lift", "click", () => bbGuard(bbLift));
+  on("bb-download", "click", () => bbGuard(bbDownloadFamilies));
+  on("bb-draw", "click", () => bbGuard(bbDrawPolygon));
   on("bb-stop", "click", () => bbStop(false));
   bbWireSlider();
   on("bb-play", "click", () => bbGuard(bbPlay));
@@ -1150,6 +1285,7 @@ function bbWire() {
   panelHelp("#bb-setup .section-head h2", "bridgesSetup");
   panelHelp("#bb-results .view-head h2", "bridgesResults");
   panelHelp("#bb-view .view-head h2", "bridgesCurve");
+  panelHelp("#bb-lifts .view-head h2", "bridgesLifts");
   const top = document.getElementById("btn-help");
   if (top) top.addEventListener("click", ev => { ev.helpClick = true; toggleHelp(top, "bridgesTop"); });
 }

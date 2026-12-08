@@ -48,6 +48,7 @@
         <input id="bb-delta" type="text" size="34" spellcheck="false"
                placeholder="(-1,0)*3, (0,-1)*3, (1,1)*3" title="Integer vectors summing to 0; v*k repeats v" />
       </label>
+      <button id="bb-draw" type="button" class="small" title="Draw the Newton polygon (or a subdivision of it): its edges give the ends">Draw polygon…</button>
       <label>fat points s <input id="bb-s" type="number" min="0" step="1" value="1" /></label>
       <svg id="bb-newton" class="bb-newton" viewBox="0 0 60 60" aria-label="Newton polygon"></svg>
     </div>
@@ -96,6 +97,24 @@
       <span>∞ — goes off to infinity (dashed)</span>
     </div>
     <ul id="bb-comps" class="mw-small bb-comps"></ul>
+  </section>
+
+  <!-- step 3: lifts to curves over Puiseux series -->
+  <section id="bb-lifts" hidden>
+    <div class="view-head">
+      <h2>3. Lifts</h2>
+      <span class="row" style="gap:6px">
+        <button id="bb-download" class="small" title="All the families, tropical and algebraic, as one JSON file" disabled>Download families…</button>
+      </span>
+    </div>
+    <p class="mw-small">Each point is lifted to <i>x</i> = ξ t<sup>−X</sup>, <i>y</i> = η t<sup>−Y</sup> (leading
+      coefficients under <b>Coordinates</b>; a fat point is <i>p</i> and its conjugate). <b>Lift the family</b> finds
+      every curve over Puiseux series in each cell, at leading order.</p>
+    <div class="mw-bar">
+      <button id="bb-lift" class="primary">Lift the family</button>
+      <span id="bb-lift-status" class="status"></span>
+    </div>
+    <ul id="bb-lift-summary" class="mw-small"></ul>
   </section>
 
   <section id="bb-view" hidden>

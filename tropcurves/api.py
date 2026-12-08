@@ -25,7 +25,7 @@ from .refined import (
     maximal_balanced_subsets, MultiplicityError, MAX_SPLIT_ITEMS, MAX_MAXIMAL_ITEMS,
 )
 from .workspace import Workspace
-from . import schema, builders, evaluation, moduli, polyhedron, bridges
+from . import schema, builders, evaluation, moduli, polyhedron, bridges, families
 
 
 class Session:
@@ -771,6 +771,31 @@ class Session:
         """The complex so far: its 1-cells (families of one type), 0-cells
         (where they end or meet) and components."""
         return self._family.result()
+
+    # --- lifts of the family to Puiseux series (tropcurves.families) ------------------
+    @staticmethod
+    def families_number(text: Any, real: bool = False) -> str:
+        """A leading coefficient as typed: a nonzero Gaussian rational (a real
+        one for a thin point), normalized; raises otherwise."""
+        q = families.QI.parse(str(text))
+        if q.is_zero():
+            raise ValueError("a leading coefficient must be nonzero")
+        if real and not q.is_real():
+            raise ValueError("a thin point's coefficients must be real")
+        return str(q)
+
+    def families_lift(self, points: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Lift the family found (bridges_family) with the points' leading
+        coefficients: the whole file of families (families.export)."""
+        import json
+        fam = getattr(self, "_family", None)
+        if fam is None:
+            raise ValueError("Find the family first (a restored session has to be searched again).")
+        pts = []
+        for (kind, x, y), p in zip(fam.points, points):
+            pts.append({"kind": kind, "x": str(x), "y": str(y), "xi": str(p["xi"]), "eta": str(p["eta"])})
+        res = families.export(fam.delta, pts, fam.result())
+        return json.loads(json.dumps(res, default=str))
 
     def poly_regenerate(self, wall_id: str, vertex: str, index: int, points: Dict[str, Any],
                         lines: Dict[str, Any], z: List[Any], scale: Any = 1) -> Dict[str, Any]:
