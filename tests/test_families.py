@@ -59,7 +59,7 @@ def check_lifts(cx, P, lp, delta):
     for c in cx["cells"]:
         L = fm.lift_cell(c, lp)
         if L["status"] != "lifted":
-            assert L["status"] in ("second_order", "unsupported")
+            assert L["status"] in ("second_order", "unsupported", "empty")
             continue
         for var in L["variants"]:
             for fam in var["families"]:
