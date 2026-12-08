@@ -63,7 +63,7 @@ def check_lifts(cx, P, lp, delta):
             continue
         for var in L["variants"]:
             for fam in var["families"]:
-                G = fm.Gamma(c, [p["kind"] for p in lp], fat_sheet={int(k): v for k, v in var["fat_sheets"].items()})
+                G = fm.lift_gamma(c, [p["kind"] for p in lp], var)
                 lo = Fraction(c["lo_exact"])
                 hi = Fraction(c["hi_exact"]) if c["hi_exact"] else lo + 2
                 lf = fm.Lift(G, lp, fam, 0.8 + 0.35j)
@@ -105,4 +105,35 @@ def test_cubics_through_eight_real_points():
     lp = lifted_points(8, 0)
     n = check_lifts(cx, [(p["x"], p["y"]) for p in P], lp, delta)
     second = [c for c in cx["cells"] if fm.lift_cell(c, lp)["status"] == "second_order"]
-    assert n + len(second) == len(cx["cells"]) and n >= 20
+    assert len(second) <= 1 and n >= 30
+
+
+@needs_node
+def test_cubics_with_a_generic_pair_bridges_have_no_lift():
+    """A generic pair (non-real leading coefficients) cannot meet a vertex with
+    all edges parallel; on these points every bridge cell is such a cell."""
+    delta = bridges.projective_degree(3)
+    P = pts(CUBIC8[:7], 1)
+    cx = walked(delta, P)
+    lp = lifted_points(7, 1)
+    st = {c["kind"]: set() for c in cx["cells"]}
+    for c in cx["cells"]:
+        st[c["kind"]].add(fm.lift_cell(c, lp)["status"])
+    assert st["bridge"] == {"empty"}
+    assert "lifted" in st["real_cycle"]
+
+
+@needs_node
+def test_export_round_trip(tmp_path):
+    import json
+    delta = bridges.projective_degree(2)
+    P = pts([("-3.1", "1.7"), ("1.2", "-2.9"), ("2.6", "3.3"), ("-0.4", "0.9")], 1)
+    lp = lifted_points(4, 1)
+    for p, q in zip(lp, P):
+        p["x"], p["y"] = q["x"], q["y"]
+    cx = fm.compute(delta, lp)
+    res = fm.export(delta, lp, cx)
+    text = json.dumps(res, default=str)
+    back = json.loads(text)
+    assert back["format"] == fm.FORMAT and len(back["cells"]) == len(cx["cells"])
+    assert sum(back["summary"].values()) == len(cx["cells"])

@@ -676,7 +676,17 @@ binomials, and it checks that neighbouring cells agree. Cells with a vertex whos
 edges are all parallel, and flat cycles, are reported as `second_order` (or `empty` when a fat point lies in the
 coset of such a vertex: a pair with non-real leading coefficients cannot); their
 models are written up in the research repository
-(notes/real-family-pipeline/second-order-models.md). No page yet.
+(notes/real-family-pipeline/second-order-models.md). A real weight-2 end that
+splits into two ends (the bridges page's sliding node) is lifted at second
+order: the rest of the curve is the cell with the end unsplit (rigid), and the
+family's parameter is `kappa0`, the leading coefficient of the gap between the
+two ends' cosets (`rho +- sqrt(-kappa)`).
+
+`export` writes the family as JSON (`format: tropcurves-families`, version 1):
+the input, every cell exactly, its lifts, and the leading-order polynomial at
+the cell's middle (`nu_m` with its slope in u, `c_m = gamma_m p^k_m`).
+`python3 -m tropcurves.families input.json -o out.json` runs the search in node.
+No page yet.
 
 ### Wide even edges (display setting)
 
