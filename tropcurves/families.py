@@ -1638,6 +1638,40 @@ def _poly_json(cell, kinds, var, fam, points, delta) -> Optional[Dict[str, Any]]
                     "nu_m(u) = nu + nu_slope (u - u0) near u0 (max convention, x = xi t^-X)"}
 
 
+def _real_from_polynomial(terms) -> Dict[str, Any]:
+    """Real members of a family whose phases the vertex rules could not decide:
+    those p = r e^(i theta) for which every gamma_m p^k_m is real (up to one
+    common factor, made 1 at the reference term)."""
+    ks = {t["k"] for t in terms}
+    thetas = None
+    for t in terms:
+        g = complex(*t["gamma"])
+        if abs(g) < 1e-12:
+            continue
+        a = cmath.phase(g)
+        k = t["k"] - min(ks)
+        if k == 0:
+            if abs(math.sin(a)) > 1e-7:
+                return {"real": False}
+            continue
+        sols = {round(((-a + math.pi * n) / k) % (2 * math.pi), 7) for n in range(2 * k)}
+        thetas = sols if thetas is None else {x for x in thetas if any(
+            abs(x - y) < 1e-5 or abs(abs(x - y) - 2 * math.pi) < 1e-5 for y in sols)}
+        if not thetas:
+            return {"real": False}
+    if thetas is None:
+        return {"real": True, "param_args": "any"}
+    # with k measured from min(ks) the reference may not be real at these angles: check
+    good = []
+    for th in sorted(thetas):
+        p = cmath.exp(1j * th)
+        vals = [complex(*t["gamma"]) * p ** (t["k"] - min(ks)) for t in terms]
+        ref = max(vals, key=abs)
+        if all(abs((v / ref).imag) < 1e-7 for v in vals):
+            good.append(th)
+    return {"real": bool(good), "param_args": good} if good else {"real": False}
+
+
 def export(delta: Sequence[Sequence[int]], points: Sequence[Dict[str, Any]], cx: Dict[str, Any],
            with_polynomials: bool = True) -> Dict[str, Any]:
     """The whole family as one JSON-ready dict: the input, every cell (its
@@ -1654,6 +1688,8 @@ def export(delta: Sequence[Sequence[int]], points: Sequence[Dict[str, Any]], cx:
                 continue
             for fam in var.get("families", []):
                 fam["polynomial"] = _poly_json(c, kinds, var, fam, points, delta)
+                if fam.get("real", {}).get("real") is None and fam["polynomial"] and "terms" in fam["polynomial"]:
+                    fam["real"] = dict(_real_from_polynomial(fam["polynomial"]["terms"]), how="from the polynomial")
         cells.append({
             "key": c["key"], "kind": c["kind"],
             "u": {"lo": c["lo_exact"], "hi": c["hi_exact"]},
