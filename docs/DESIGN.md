@@ -660,6 +660,23 @@ as before (conjugate pairs as two strands, the bridge red, cycles blue, a
 collapsed cycle a dashed ring), and the chosen one faintly behind the points.
 State under `tropcurves.bridges.v1`; Export / Open a JSON session with the family.
 
+### 3.2d Leading-order lifts of genus-1 families (`tropcurves/families.py`, in progress)
+
+Lifts the cells of `bridges.Family` to curves over Puiseux series, given the
+points' leading coefficients (`xi`, `eta`, Gaussian rationals; a fat point is
+`p`, `conj(p)`). Gamma is built from the cell (fixed nodes once, others as a
+conjugate pair). Each vertex of valence >= 3 gets a phase
+`phi_V(z) = (A prod (z - z_m)^-a_m, B prod (z - z_m)^-b_m)`, punctures normalized
+to inf, 0, 1. Every condition is monomial (edge cosets agree, a point lies in its
+edge's coset, a point at a vertex is `phi_V(z_p)`). So the torus part is solved
+exactly by Smith normal form, and what is left is a polynomial system in at most
+two unknown punctures (resultant, then roots). `leading_polynomial` assembles
+`(nu_m, c_m)` for every lattice point from the local curves and crossing
+binomials, and it checks that neighbouring cells agree. Cells with a vertex whose
+edges are all parallel, and flat cycles, are reported as `second_order`; their
+models are written up in the research repository
+(notes/real-family-pipeline/second-order-models.md). No page yet.
+
 ### Wide even edges (display setting)
 
 Display settings → Edges → *Draw even edges wider* (`settings.wideEven`,
