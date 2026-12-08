@@ -39,9 +39,10 @@ coefficient of the algebraic parameter whose valuation is the cell's ``u``).
 What leading order does not see
 -------------------------------
 * A vertex of Gamma whose edges are all parallel -- where a real even edge
-  splits into a conjugate pair, with or without a fat point there: its phase
-  is a single coset, and where the split sits (often the cell's parameter) is
-  second-order data.
+  splits into a conjugate pair: its phase is a single coset, and where the
+  split sits (often the cell's parameter) is second-order data. If a fat point
+  lies in that coset (at the split, or on its edges), the cell has no lift at
+  all for a pair with non-real leading coefficients (status ``empty``).
 * A flat cycle: its two parallel edges share their coset.
 * The ``w`` refinements of a bounded edge of weight ``w`` (deformation
   patterns): one phase solution stands for ``prod w`` algebraic families.
@@ -1074,6 +1075,11 @@ def lift_cell(cell: Dict[str, Any], points: Sequence[Dict[str, Any]]) -> Dict[st
         return {"status": "second_order", "why": "a flat cycle: its two parallel edges share their coset",
                 "variants": []}
     deg = G0.degenerate()
+    blocked = _fat_at_split(G0, kinds, deg)
+    if blocked:
+        return {"status": "empty", "why": "a conjugate pair meets a vertex whose edges are all parallel "
+                f"({', '.join(blocked)}): its two points would share a coset, so a pair with non-real "
+                "leading coefficients has no lift here", "degenerate": deg, "variants": []}
     if deg:
         return {"status": "second_order", "why": "vertices with all edges parallel: " + ", ".join(deg),
                 "degenerate": deg, "variants": []}
@@ -1109,6 +1115,35 @@ def lift_cell(cell: Dict[str, Any], points: Sequence[Dict[str, Any]]) -> Dict[st
     st = {r["status"] for r in variants}
     status = "lifted" if "lifted" in st else (st.pop() if len(st) == 1 else "mixed")
     return {"status": status, "variants": variants}
+
+
+def _fat_at_split(G: Gamma, kinds: Sequence[str], deg: Sequence[str]) -> List[str]:
+    """Degenerate vertices whose coset a fat point's mark lies in: at the vertex,
+    or along one of its edges (through points on edges, which keep the coset).
+    All edges at such a vertex share one coset, so the mark p and its conjugate
+    would have chi_v(p) real at leading order (second-order-models.md, 5)."""
+    out = []
+    for vid in deg:
+        hit = any(kinds[i] == "fat" for i, _ in G.verts[vid]["marks"])
+        for eid, _ in G.verts[vid]["punct"]:
+            if hit:
+                break
+            prev, e = vid, G.edges[eid]
+            while True:
+                nxt = e["b"] if e["a"] == prev else e["a"]
+                if nxt is None:
+                    break
+                V = G.verts[nxt]
+                if any(kinds[i] == "fat" for i, _ in V["marks"]):
+                    hit = True
+                    break
+                if len(V["punct"]) != 2:
+                    break
+                other = [x for x, _ in V["punct"] if x != e["id"]][0]
+                prev, e = nxt, G.edges[other]
+        if hit:
+            out.append(vid)
+    return out
 
 
 def _refinements(G: Gamma) -> int:

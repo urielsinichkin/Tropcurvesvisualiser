@@ -673,7 +673,8 @@ exactly by Smith normal form, and what is left is a polynomial system in at most
 two unknown punctures (resultant, then roots). `leading_polynomial` assembles
 `(nu_m, c_m)` for every lattice point from the local curves and crossing
 binomials, and it checks that neighbouring cells agree. Cells with a vertex whose
-edges are all parallel, and flat cycles, are reported as `second_order`; their
+edges are all parallel, and flat cycles, are reported as `second_order` (or `empty` when a fat point lies in the
+coset of such a vertex: a pair with non-real leading coefficients cannot); their
 models are written up in the research repository
 (notes/real-family-pipeline/second-order-models.md). No page yet.
 
